@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Video Clean Screenshot",
+  "version": "1.0.0",
+  "description": "シークバーやタイトルUIを除いた動画の映像部分のみをスクリーンショットし、新しいタブで開きます。",
+  "permissions": [
+    "activeTab",
+    "tabs"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "動画のスクリーンショットを撮る (Ctrl+Alt+S / Alt+Shift+S)"
+  },
+  "commands": {
+    "take-screenshot": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "再生中の動画のスクリーンショットを新しいタブで開く"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ]
+}
