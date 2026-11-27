@@ -1,0 +1,362 @@
+import {
+    buildFilename,
+    clearAllScreenshots,
+    deleteScreenshot,
+    formatTime,
+    getAllScreenshotsDesc,
+    getSettings,
+    saveSettings,
+} from './db.js';
+
+const thumbListEl = document.getElementById('thumb-list');
+const emptyStateEl = document.getElementById('empty-state');
+const countBadgeEl = document.getElementById('count-badge');
+const headerLabelEl = document.getElementById('header-label');
+
+const actionsViewEl = document.getElementById('actions-view');
+const settingsViewEl = document.getElementById('settings-view');
+const btnToggleSettings = document.getElementById('btn-toggle-settings');
+const btnBack = document.getElementById('btn-back');
+
+const metaTitleEl = document.getElementById('meta-title');
+const metaSubEl = document.getElementById('meta-sub');
+const btnCopy = document.getElementById('btn-copy');
+const btnSave = document.getElementById('btn-save');
+const btnDelete = document.getElementById('btn-delete');
+const btnClearAll = document.getElementById('btn-clear-all');
+const actionStatusEl = document.getElementById('action-status');
+
+const optFloating = document.getElementById('opt-floating');
+const optAutoCopy = document.getElementById('opt-autocopy');
+const optSubfolder = document.getElementById('opt-subfolder');
+const btnShortcuts = document.getElementById('btn-shortcuts');
+
+const zoomModal = document.getElementById('zoom-modal');
+const zoomImg = document.getElementById('zoom-img');
+
+let screenshots = [];
+let selectedId = null;
+const objectUrls = new Map();
+let statusTimer = null;
+let clearAllConfirmTimer = null;
+let isSettingsOpen = false;
+
+function setStatus(text, isError = false) {
+    if (statusTimer) clearTimeout(statusTimer);
+    actionStatusEl.textContent = text;
+    actionStatusEl.classList.toggle('error', isError);
+    if (text) {
+        statusTimer = setTimeout(() => {
+            actionStatusEl.textContent = '';
+        }, 2200);
+    }
+}
+
+function getObjectUrl(record) {
+    let url = objectUrls.get(record.id);
+    if (!url) {
+        url = URL.createObjectURL(record.blob);
+        objectUrls.set(record.id, url);
+    }
+    return url;
+}
+
+function revokeUnusedUrls(currentList) {
+    const validIds = new Set(currentList.map((r) => r.id));
+    for (const [id, url] of objectUrls.entries()) {
+        if (!validIds.has(id)) {
+            URL.revokeObjectURL(url);
+            objectUrls.delete(id);
+        }
+    }
+}
+
+function getSelectedRecord() {
+    return screenshots.find((r) => r.id === selectedId) || null;
+}
+
+function updateRightPane() {
+    const record = getSelectedRecord();
+    const hasSelection = !!record;
+    const hasAny = screenshots.length > 0;
+
+    countBadgeEl.textContent = String(screenshots.length);
+    btnCopy.disabled = !hasSelection;
+    btnSave.disabled = !hasSelection;
+    btnDelete.disabled = !hasSelection;
+    btnClearAll.disabled = !hasAny;
+
+    if (record) {
+        metaTitleEl.textContent = record.title || '無題の動画';
+        metaSubEl.textContent = `${record.width}×${record.height} ・ 再生位置 ${formatTime(record.currentTime)}`;
+    } else {
+        metaTitleEl.textContent = '画像未選択';
+        metaSubEl.textContent = '-';
+    }
+}
+
+function selectById(id, scrollIntoView = false) {
+    selectedId = id;
+    const cards = thumbListEl.querySelectorAll('.thumb-card');
+    cards.forEach((card) => {
+        const isTarget = card.dataset.id === id;
+        card.classList.toggle('selected', isTarget);
+        if (isTarget && scrollIntoView) {
+            card.scrollIntoView({ block: 'nearest' });
+        }
+    });
+    updateRightPane();
+}
+
+function openZoom(record) {
+    if (!record) return;
+    zoomImg.src = getObjectUrl(record);
+    zoomModal.classList.remove('hidden');
+}
+
+function closeZoom() {
+    zoomModal.classList.add('hidden');
+    zoomImg.removeAttribute('src');
+}
+
+function renderList() {
+    revokeUnusedUrls(screenshots);
+    thumbListEl.innerHTML = '';
+
+    if (screenshots.length === 0) {
+        emptyStateEl.classList.remove('hidden');
+        selectedId = null;
+        updateRightPane();
+        return;
+    }
+
+    emptyStateEl.classList.add('hidden');
+
+    if (!screenshots.some((r) => r.id === selectedId)) {
+        selectedId = screenshots[0].id;
+    }
+
+    const fragment = document.createDocumentFragment();
+
+    for (const record of screenshots) {
+        const card = document.createElement('div');
+        card.className = 'thumb-card' + (record.id === selectedId ? ' selected' : '');
+        card.dataset.id = record.id;
+
+        const imgWrap = document.createElement('div');
+        imgWrap.className = 'thumb-img-wrap';
+
+        const img = document.createElement('img');
+        img.src = getObjectUrl(record);
+        img.alt = record.title || 'Screenshot';
+        img.loading = 'lazy';
+
+        const zoomBtn = document.createElement('button');
+        zoomBtn.className = 'thumb-zoom-btn';
+        zoomBtn.textContent = '拡大';
+        zoomBtn.title = '拡大表示';
+        zoomBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            selectById(record.id);
+            openZoom(record);
+        });
+
+        imgWrap.appendChild(img);
+        imgWrap.appendChild(zoomBtn);
+
+        const footer = document.createElement('div');
+        footer.className = 'thumb-footer';
+
+        const titleEl = document.createElement('div');
+        titleEl.className = 'thumb-title';
+        titleEl.textContent = record.title || '無題の動画';
+
+        const metaEl = document.createElement('div');
+        metaEl.className = 'thumb-meta';
+        metaEl.textContent = `${formatTime(record.currentTime)} | ${record.width}×${record.height}`;
+
+        footer.appendChild(titleEl);
+        footer.appendChild(metaEl);
+
+        card.appendChild(imgWrap);
+        card.appendChild(footer);
+
+        card.addEventListener('click', () => selectById(record.id));
+        card.addEventListener('dblclick', () => {
+            selectById(record.id);
+            openZoom(record);
+        });
+
+        fragment.appendChild(card);
+    }
+
+    thumbListEl.appendChild(fragment);
+    updateRightPane();
+}
+
+async function reloadScreenshots() {
+    screenshots = await getAllScreenshotsDesc();
+    renderList();
+}
+
+function toggleSettingsView(open) {
+    isSettingsOpen = open;
+    actionsViewEl.classList.toggle('hidden', open);
+    settingsViewEl.classList.toggle('hidden', !open);
+    btnToggleSettings.classList.toggle('active', open);
+    headerLabelEl.textContent = open ? '設定' : '操作';
+}
+
+// ボタンイベント
+btnToggleSettings.addEventListener('click', () => toggleSettingsView(!isSettingsOpen));
+btnBack.addEventListener('click', () => toggleSettingsView(false));
+
+btnCopy.addEventListener('click', async () => {
+    const record = getSelectedRecord();
+    if (!record) return;
+    try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': record.blob })]);
+        setStatus('クリップボードにコピーしました');
+    } catch {
+        setStatus('コピーに失敗しました', true);
+    }
+});
+
+btnSave.addEventListener('click', async () => {
+    const record = getSelectedRecord();
+    if (!record) return;
+
+    const settings = await getSettings();
+    const url = URL.createObjectURL(record.blob);
+    const filename = buildFilename(record, settings.saveSubfolder);
+
+    try {
+        await chrome.downloads.download({ url, filename, saveAs: false });
+        setStatus('PCに保存しました');
+    } catch {
+        try {
+            await chrome.downloads.download({
+                url,
+                filename: buildFilename(record, ''),
+                saveAs: false,
+            });
+            setStatus('ダウンロードフォルダ直下に保存しました');
+        } catch {
+            setStatus('保存に失敗しました', true);
+        }
+    } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }
+});
+
+btnDelete.addEventListener('click', async () => {
+    const record = getSelectedRecord();
+    if (!record) return;
+
+    const currentIdx = screenshots.findIndex((r) => r.id === record.id);
+    await deleteScreenshot(record.id);
+    screenshots = screenshots.filter((r) => r.id !== record.id);
+
+    if (screenshots.length > 0) {
+        const nextIdx = Math.min(currentIdx, screenshots.length - 1);
+        selectedId = screenshots[nextIdx].id;
+    } else {
+        selectedId = null;
+    }
+
+    renderList();
+    await chrome.runtime.sendMessage({ action: 'updateBadge' });
+    setStatus('削除しました');
+});
+
+function resetClearAllConfirm() {
+    if (clearAllConfirmTimer) {
+        clearTimeout(clearAllConfirmTimer);
+        clearAllConfirmTimer = null;
+    }
+    btnClearAll.classList.remove('confirming');
+    btnClearAll.textContent = 'すべて削除';
+}
+
+btnClearAll.addEventListener('click', async () => {
+    if (screenshots.length === 0) return;
+
+    if (!btnClearAll.classList.contains('confirming')) {
+        btnClearAll.classList.add('confirming');
+        btnClearAll.textContent = 'もう一度押して確定';
+        clearAllConfirmTimer = setTimeout(resetClearAllConfirm, 2500);
+        return;
+    }
+
+    resetClearAllConfirm();
+    await clearAllScreenshots();
+    screenshots = [];
+    selectedId = null;
+    renderList();
+    await chrome.runtime.sendMessage({ action: 'updateBadge' });
+    setStatus('すべて削除しました');
+});
+
+// 設定の読み込みと保存
+async function initSettings() {
+    const settings = await getSettings();
+    optFloating.checked = !!settings.floatingNotification;
+    optAutoCopy.checked = !!settings.autoCopy;
+    optSubfolder.value = settings.saveSubfolder || '';
+}
+
+optFloating.addEventListener('change', () => {
+    saveSettings({ floatingNotification: optFloating.checked });
+});
+
+optAutoCopy.addEventListener('change', () => {
+    saveSettings({ autoCopy: optAutoCopy.checked });
+});
+
+optSubfolder.addEventListener('input', () => {
+    saveSettings({ saveSubfolder: optSubfolder.value });
+});
+
+btnShortcuts.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ action: 'openShortcutsPage' });
+});
+
+// 拡大モーダル
+zoomModal.addEventListener('click', closeZoom);
+
+// ↑↓キーでの画像選択移動 & Escで拡大終了
+window.addEventListener('keydown', (e) => {
+    if (!zoomModal.classList.contains('hidden')) {
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            closeZoom();
+        }
+        return;
+    }
+
+    if (document.activeElement?.tagName === 'INPUT') return;
+    if (screenshots.length === 0) return;
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const idx = screenshots.findIndex((r) => r.id === selectedId);
+        let nextIdx = idx === -1 ? 0 : idx;
+        if (e.key === 'ArrowDown') {
+            nextIdx = Math.min(screenshots.length - 1, nextIdx + 1);
+        } else {
+            nextIdx = Math.max(0, nextIdx - 1);
+        }
+        selectById(screenshots[nextIdx].id, true);
+    }
+});
+
+window.addEventListener('unload', () => {
+    for (const url of objectUrls.values()) {
+        URL.revokeObjectURL(url);
+    }
+    objectUrls.clear();
+});
+
+// 初期化
+await initSettings();
+await reloadScreenshots();

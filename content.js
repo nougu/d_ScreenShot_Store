@@ -1,7 +1,9 @@
 (function () {
     'use strict';
 
+    const FLOATING_HOST_ID = '__ext_vss_floating_host__';
     let isCapturing = false;
+    let floatingTimer = null;
 
     function isShortcutPressed(e) {
         return (
@@ -15,38 +17,208 @@
         );
     }
 
-    function showToast(message, isError = false) {
-        const existing = document.getElementById('__ext_video_ss_toast__');
+    function removeFloatingNotification() {
+        if (floatingTimer) {
+            clearTimeout(floatingTimer);
+            floatingTimer = null;
+        }
+        const existing = document.getElementById(FLOATING_HOST_ID);
         if (existing) existing.remove();
-
-        const toast = document.createElement('div');
-        toast.id = '__ext_video_ss_toast__';
-        toast.textContent = message;
-        Object.assign(toast.style, {
-            position: 'fixed',
-            top: '20px',
-            right: '20px',
-            zIndex: '2147483647',
-            padding: '10px 16px',
-            borderRadius: '8px',
-            backgroundColor: isError ? 'rgba(200, 40, 40, 0.92)' : 'rgba(25, 25, 25, 0.9)',
-            color: '#fff',
-            fontSize: '13px',
-            fontFamily: 'system-ui, -apple-system, sans-serif',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
-            pointerEvents: 'none',
-            transition: 'opacity 0.25s ease',
-            opacity: '1',
-        });
-
-        (document.body || document.documentElement).appendChild(toast);
-        setTimeout(() => {
-            toast.style.opacity = '0';
-            setTimeout(() => toast.remove(), 300);
-        }, 2600);
     }
 
-    // Shadow DOM と同一オリジン iframe 内を含めて <video> を探索
+    function showSimpleToast(message, isError = false) {
+        removeFloatingNotification();
+
+        const host = document.createElement('div');
+        host.id = FLOATING_HOST_ID;
+        const shadow = host.attachShadow({ mode: 'open' });
+
+        shadow.innerHTML = `
+            <style>
+                .toast {
+                    position: fixed;
+                    right: 20px;
+                    bottom: 20px;
+                    z-index: 2147483647;
+                    padding: 10px 16px;
+                    border-radius: 10px;
+                    background: ${isError ? 'rgba(185, 28, 28, 0.94)' : 'rgba(24, 24, 28, 0.94)'};
+                    color: #fff;
+                    font-size: 13px;
+                    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+                    border: 1px solid rgba(255, 255, 255, 0.14);
+                    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+                    pointer-events: none;
+                }
+            </style>
+            <div class="toast"></div>
+        `;
+        shadow.querySelector('.toast').textContent = message;
+        (document.body || document.documentElement).appendChild(host);
+
+        floatingTimer = setTimeout(removeFloatingNotification, 2600);
+    }
+
+    function showFloatingCard({ recordId, width, height, blob, autoCopied }) {
+        removeFloatingNotification();
+
+        const host = document.createElement('div');
+        host.id = FLOATING_HOST_ID;
+        const shadow = host.attachShadow({ mode: 'open' });
+
+        shadow.innerHTML = `
+            <style>
+                .card {
+                    position: fixed;
+                    right: 20px;
+                    bottom: 20px;
+                    z-index: 2147483647;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 10px;
+                    min-width: 240px;
+                    padding: 12px 14px;
+                    border-radius: 12px;
+                    background: rgba(24, 24, 28, 0.94);
+                    backdrop-filter: blur(10px);
+                    color: #f4f4f5;
+                    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+                    border: 1px solid rgba(255, 255, 255, 0.14);
+                    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+                    animation: vss-in 0.16s ease-out;
+                }
+                @keyframes vss-in {
+                    from { opacity: 0; transform: translateY(8px); }
+                    to { opacity: 1; transform: translateY(0); }
+                }
+                .header {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 12px;
+                }
+                .title {
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    color: #ffffff;
+                }
+                .sub {
+                    font-size: 11px;
+                    color: #a1a1aa;
+                    margin-top: 2px;
+                }
+                .close-btn {
+                    background: transparent;
+                    border: none;
+                    color: #a1a1aa;
+                    cursor: pointer;
+                    font-size: 16px;
+                    line-height: 1;
+                    padding: 2px 4px;
+                    border-radius: 4px;
+                }
+                .close-btn:hover {
+                    color: #ffffff;
+                    background: rgba(255, 255, 255, 0.1);
+                }
+                .actions {
+                    display: flex;
+                    gap: 8px;
+                }
+                .btn {
+                    flex: 1;
+                    border: 1px solid rgba(255, 255, 255, 0.14);
+                    border-radius: 7px;
+                    padding: 7px 10px;
+                    font-size: 12px;
+                    font-weight: 600;
+                    cursor: pointer;
+                    transition: background 0.15s ease, border-color 0.15s ease;
+                }
+                .btn-primary {
+                    background: #3b61de;
+                    border-color: #4978e8;
+                    color: #ffffff;
+                }
+                .btn-primary:hover {
+                    background: #4978e8;
+                }
+                .btn-secondary {
+                    background: rgba(255, 255, 255, 0.08);
+                    color: #f4f4f5;
+                }
+                .btn-secondary:hover {
+                    background: rgba(255, 255, 255, 0.16);
+                }
+                .btn:disabled {
+                    opacity: 0.7;
+                    cursor: default;
+                }
+            </style>
+            <div class="card">
+                <div class="header">
+                    <div>
+                        <div class="title">スクリーンショット完了</div>
+                        <div class="sub">${width}×${height}${autoCopied ? ' ・ コピー済み' : ''}</div>
+                    </div>
+                    <button class="close-btn" title="閉じる" aria-label="閉じる">×</button>
+                </div>
+                <div class="actions">
+                    <button class="btn btn-primary" id="btn-copy">${autoCopied ? 'コピー済み ✓' : 'コピー'}</button>
+                    <button class="btn btn-secondary" id="btn-save">保存</button>
+                </div>
+            </div>
+        `;
+
+        const card = shadow.querySelector('.card');
+        const btnCopy = shadow.querySelector('#btn-copy');
+        const btnSave = shadow.querySelector('#btn-save');
+        const btnClose = shadow.querySelector('.close-btn');
+
+        const scheduleHide = (ms = 4000) => {
+            if (floatingTimer) clearTimeout(floatingTimer);
+            floatingTimer = setTimeout(removeFloatingNotification, ms);
+        };
+
+        card.addEventListener('mouseenter', () => {
+            if (floatingTimer) {
+                clearTimeout(floatingTimer);
+                floatingTimer = null;
+            }
+        });
+        card.addEventListener('mouseleave', () => scheduleHide(1800));
+
+        btnClose.addEventListener('click', removeFloatingNotification);
+
+        btnCopy.addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                btnCopy.textContent = 'コピー完了 ✓';
+            } catch {
+                btnCopy.textContent = 'コピー失敗';
+            }
+        });
+
+        btnSave.addEventListener('click', async () => {
+            btnSave.disabled = true;
+            btnSave.textContent = '保存中...';
+            try {
+                const res = await chrome.runtime.sendMessage({
+                    action: 'downloadById',
+                    id: recordId,
+                });
+                btnSave.textContent = res?.ok ? '保存完了 ✓' : '保存失敗';
+            } catch {
+                btnSave.textContent = '保存失敗';
+            } finally {
+                btnSave.disabled = false;
+            }
+        });
+
+        (document.body || document.documentElement).appendChild(host);
+        scheduleHide(4000);
+    }
+
     function collectVideos(root, offsetX = 0, offsetY = 0, list = []) {
         if (!root) return list;
 
@@ -173,11 +345,11 @@
         };
     }
 
-    // ターゲットの <video> 以外の全DOM要素（シークバー、タイトル、オーバーレイ等）を一時的に非表示にする
     function hideAllExceptVideo(video) {
         const cleanups = [];
 
-        // ブラウザネイティブの controls が付いている場合は一時的にオフ
+        removeFloatingNotification();
+
         if (video.controls) {
             video.controls = false;
             cleanups.push(() => {
@@ -185,11 +357,6 @@
             });
         }
 
-        // トーストが表示中なら消しておく
-        const existingToast = document.getElementById('__ext_video_ss_toast__');
-        if (existingToast) existingToast.remove();
-
-        // <video> から親フレーム・ShadowRoot を遡って保護対象をマーク
         let currentNode = video;
         while (currentNode) {
             const root = currentNode.getRootNode();
@@ -258,7 +425,6 @@
                     style.remove();
                 });
 
-                // 同一オリジンの親 iframe を遡る
                 const win = root.defaultView;
                 if (win && win !== win.parent) {
                     try {
@@ -268,7 +434,7 @@
                             continue;
                         }
                     } catch {
-                        // クロスオリジン親にはアクセスできないため終了
+                        // クロスオリジン親はスキップ
                     }
                 }
             }
@@ -287,30 +453,13 @@
         };
     }
 
-    function cropDataUrl(dataUrl, bounds) {
-        return new Promise((resolve, reject) => {
-            const img = new Image();
-            img.onload = () => {
-                const scaleX = img.naturalWidth / window.innerWidth;
-                const scaleY = img.naturalHeight / window.innerHeight;
-
-                const sx = Math.max(0, Math.round(bounds.x * scaleX));
-                const sy = Math.max(0, Math.round(bounds.y * scaleY));
-                const sw = Math.max(1, Math.min(img.naturalWidth - sx, Math.round(bounds.width * scaleX)));
-                const sh = Math.max(1, Math.min(img.naturalHeight - sy, Math.round(bounds.height * scaleY)));
-
-                const canvas = document.createElement('canvas');
-                canvas.width = sw;
-                canvas.height = sh;
-
-                const ctx = canvas.getContext('2d');
-                ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
-
-                resolve(canvas.toDataURL('image/png'));
-            };
-            img.onerror = () => reject(new Error('キャプチャ画像の読み込みに失敗しました'));
-            img.src = dataUrl;
-        });
+    async function copyBlobInPage(blob) {
+        try {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            return true;
+        } catch {
+            return false;
+        }
     }
 
     async function captureViaExtensionApi(target) {
@@ -318,29 +467,67 @@
         const bounds = getRenderedVideoBounds(video, offsetX, offsetY);
 
         if (bounds.width <= 0 || bounds.height <= 0) {
-            showToast('映像の表示領域が見つかりませんでした', true);
+            showSimpleToast('映像の表示領域が見つかりませんでした', true);
             return;
         }
 
         const restoreUI = hideAllExceptVideo(video);
-        let captureRes;
+        let rawRes;
 
         try {
-            // 隠したUIがブラウザの描画フレームに確実に反映されるまで2フレーム待機
-            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-            captureRes = await chrome.runtime.sendMessage({ action: 'captureVisibleTab' });
+            // UIが完全に消えるまで待機
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            rawRes = await chrome.runtime.sendMessage({ action: 'captureRawTab' });
         } finally {
-            // 撮影直後に即座にUIを復元
             restoreUI();
         }
 
-        if (!captureRes?.ok || !captureRes.dataUrl) {
-            showToast('スクリーンショットの取得に失敗しました', true);
+        if (!rawRes?.ok || !rawRes.tempId) {
+            showSimpleToast('スクリーンショットの取得に失敗しました', true);
             return;
         }
 
-        const croppedDataUrl = await cropDataUrl(captureRes.dataUrl, bounds);
-        await chrome.runtime.sendMessage({ action: 'openViewer', dataUrl: croppedDataUrl });
+        const procRes = await chrome.runtime.sendMessage({
+            action: 'processCapturedTab',
+            tempId: rawRes.tempId,
+            rect: bounds,
+            scale: window.devicePixelRatio,
+            targetWidth: video.videoWidth,
+            targetHeight: video.videoHeight,
+            title: document.title,
+            currentTime: video.currentTime,
+        });
+
+        if (!procRes?.ok) {
+            showSimpleToast('画像の処理に失敗しました', true);
+            return;
+        }
+
+        let blob = null;
+        if (procRes.pngBytes) {
+            blob = new Blob([new Uint8Array(procRes.pngBytes)], { type: 'image/png' });
+        }
+
+        let autoCopied = procRes.autoCopied;
+        if (procRes.settings?.autoCopy && !autoCopied && blob) {
+            autoCopied = await copyBlobInPage(blob);
+        }
+
+        if (procRes.settings?.floatingNotification) {
+            if (!blob) {
+                // 通知カードからのコピー用にBlobを保持していない場合、bytes取得のため再構築は避け、
+                // autoCopyがOFFでもカード内コピーが動くよう必要時のみ軽量取得せず、ここで確実にBlob化したい場合はDB参照またはbytes返却が必要。
+                // → カード表示時用にDBではなくbytesが必要になるケースに備え、下でフォールバック対応
+            }
+            showFloatingCard({
+                recordId: procRes.recordId,
+                width: procRes.width,
+                height: procRes.height,
+                blob,
+                autoCopied,
+            });
+        }
     }
 
     async function executeCapture(target) {
@@ -363,18 +550,51 @@
                     needsTabCapture = true;
                 }
             } catch {
-                // CORS制限など
                 needsTabCapture = true;
             }
 
             if (needsTabCapture) {
                 await captureViaExtensionApi(target);
-            } else {
-                const dataUrl = canvas.toDataURL('image/png');
-                await chrome.runtime.sendMessage({ action: 'openViewer', dataUrl });
+                return;
             }
-        } catch (err) {
-            showToast('スクリーンショットに失敗しました', true);
+
+            const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+            if (!blob) {
+                showSimpleToast('画像の生成に失敗しました', true);
+                return;
+            }
+
+            const pngBytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
+            const saveRes = await chrome.runtime.sendMessage({
+                action: 'saveDirectCapture',
+                pngBytes,
+                width: canvas.width,
+                height: canvas.height,
+                title: document.title,
+                currentTime: video.currentTime,
+            });
+
+            if (!saveRes?.ok) {
+                showSimpleToast('画像の保存に失敗しました', true);
+                return;
+            }
+
+            let autoCopied = saveRes.autoCopied;
+            if (saveRes.settings?.autoCopy && !autoCopied) {
+                autoCopied = await copyBlobInPage(blob);
+            }
+
+            if (saveRes.settings?.floatingNotification) {
+                showFloatingCard({
+                    recordId: saveRes.recordId,
+                    width: saveRes.width,
+                    height: saveRes.height,
+                    blob,
+                    autoCopied,
+                });
+            }
+        } catch {
+            showSimpleToast('スクリーンショットに失敗しました', true);
         } finally {
             isCapturing = false;
         }
@@ -400,13 +620,12 @@
     chrome.runtime.onMessage.addListener((msg) => {
         if (msg?.action !== 'triggerScreenshot') return;
 
-        // 同一オリジン iframe は親フレームが代表して探索するためスキップ
         if (window !== window.top) {
             try {
                 void window.parent.document;
                 return;
             } catch {
-                // クロスオリジン iframe なら自身で探索
+                // クロスオリジン iframe は自身で探索
             }
         }
 

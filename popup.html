@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>Video Clean Screenshot</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app">
+    <!-- 左ペイン: スクリーンショット一覧（新しい順に縦並び） -->
+    <section class="left-pane">
+      <div id="thumb-list" class="thumb-list" tabindex="0"></div>
+      <div id="empty-state" class="empty-state hidden">
+        <div class="empty-icon">📷</div>
+        <div class="empty-title">スクリーンショットはありません</div>
+        <div class="empty-desc">
+          動画再生ページで<br>
+          <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>S</kbd> または <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd><br>
+          を押して撮影してください
+        </div>
+      </div>
+    </section>
+
+    <!-- 右ペイン: アクション & 設定 -->
+    <aside class="right-pane">
+      <header class="pane-header">
+        <div class="header-title">
+          <span id="header-label">操作</span>
+          <span id="count-badge" class="count-badge">0</span>
+        </div>
+        <button id="btn-toggle-settings" class="icon-btn" title="設定">⚙ 設定</button>
+      </header>
+
+      <!-- 通常操作ビュー -->
+      <div id="actions-view" class="pane-body">
+        <div id="selected-meta" class="selected-meta">
+          <div id="meta-title" class="meta-title">画像未選択</div>
+          <div id="meta-sub" class="meta-sub">-</div>
+        </div>
+
+        <div class="action-buttons">
+          <button id="btn-copy" class="btn btn-primary" disabled>クリップボードにコピー</button>
+          <button id="btn-save" class="btn btn-secondary" disabled>PCに保存</button>
+          <button id="btn-delete" class="btn btn-danger-outline" disabled>削除</button>
+        </div>
+
+        <div id="action-status" class="action-status"></div>
+
+        <div class="pane-footer">
+          <button id="btn-clear-all" class="btn btn-clear-all" disabled>すべて削除</button>
+          <div class="shortcut-hint">↑↓キーで選択 / ダブルクリックで拡大</div>
+        </div>
+      </div>
+
+      <!-- 設定ビュー -->
+      <div id="settings-view" class="pane-body hidden">
+        <div class="settings-list">
+          <label class="setting-row">
+            <div class="setting-info">
+              <span class="setting-name">ページ内フローティング通知</span>
+              <span class="setting-desc">撮影時に右下へコピー/保存カードを表示</span>
+            </div>
+            <input type="checkbox" id="opt-floating" class="toggle">
+          </label>
+
+          <label class="setting-row">
+            <div class="setting-info">
+              <span class="setting-name">撮影時に自動でコピー</span>
+              <span class="setting-desc">撮った瞬間にクリップボードへ自動コピー</span>
+            </div>
+            <input type="checkbox" id="opt-autocopy" class="toggle">
+          </label>
+
+          <div class="setting-block">
+            <label for="opt-subfolder" class="setting-name">保存先サブフォルダ</label>
+            <span class="setting-desc">ダウンロードフォルダ内の相対パス（空欄で直下）</span>
+            <input type="text" id="opt-subfolder" class="text-input" placeholder="例: VideoScreenshots">
+          </div>
+
+          <div class="setting-block">
+            <span class="setting-name">ショートカットキー</span>
+            <span class="setting-desc">ページ内: Ctrl + Alt + S / ブラウザ共通: Alt + Shift + S</span>
+            <button id="btn-shortcuts" class="btn btn-secondary btn-sm">Chromeのショートカット設定を開く</button>
+          </div>
+        </div>
+
+        <div class="pane-footer">
+          <button id="btn-back" class="btn btn-secondary">← 操作パネルに戻る</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- 拡大プレビューモーダル -->
+  <div id="zoom-modal" class="zoom-modal hidden">
+    <img id="zoom-img" alt="拡大プレビュー">
+    <div class="zoom-hint">クリックまたは Esc で閉じる</div>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
