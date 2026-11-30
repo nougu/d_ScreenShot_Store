@@ -27,6 +27,8 @@ const btnClearAll = document.getElementById('btn-clear-all');
 const actionStatusEl = document.getElementById('action-status');
 
 const optFloating = document.getElementById('opt-floating');
+const floatingDurationBlock = document.getElementById('floating-duration-block');
+const optFloatingDuration = document.getElementById('opt-floating-duration');
 const optAutoCopy = document.getElementById('opt-autocopy');
 const optSubfolder = document.getElementById('opt-subfolder');
 const btnShortcuts = document.getElementById('btn-shortcuts');
@@ -207,6 +209,12 @@ function toggleSettingsView(open) {
     headerLabelEl.textContent = open ? '設定' : '操作';
 }
 
+function syncFloatingDurationState() {
+    const enabled = optFloating.checked;
+    optFloatingDuration.disabled = !enabled;
+    floatingDurationBlock.classList.toggle('is-disabled', !enabled);
+}
+
 // ボタンイベント
 btnToggleSettings.addEventListener('click', () => toggleSettingsView(!isSettingsOpen));
 btnBack.addEventListener('click', () => toggleSettingsView(false));
@@ -301,12 +309,19 @@ btnClearAll.addEventListener('click', async () => {
 async function initSettings() {
     const settings = await getSettings();
     optFloating.checked = !!settings.floatingNotification;
+    optFloatingDuration.value = String(settings.floatingDuration ?? 3000);
     optAutoCopy.checked = !!settings.autoCopy;
     optSubfolder.value = settings.saveSubfolder || '';
+    syncFloatingDurationState();
 }
 
 optFloating.addEventListener('change', () => {
+    syncFloatingDurationState();
     saveSettings({ floatingNotification: optFloating.checked });
+});
+
+optFloatingDuration.addEventListener('change', () => {
+    saveSettings({ floatingDuration: Number(optFloatingDuration.value) });
 });
 
 optAutoCopy.addEventListener('change', () => {
@@ -334,7 +349,9 @@ window.addEventListener('keydown', (e) => {
         return;
     }
 
-    if (document.activeElement?.tagName === 'INPUT') return;
+    if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'SELECT') {
+        return;
+    }
     if (screenshots.length === 0) return;
 
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Video Clean Screenshot",
+  "name": "dスクショストア",
   "version": "1.0.0",
   "icons": {
     "16": "icons/icon16.png",
@@ -8,7 +8,7 @@
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "description": "UIを除いた動画の映像部分のみをソース解像度でキャプチャし、一時保存・コピー・保存ができます。",
+  "description": "某アニメストア向けに便利にスクリーンショットができます。(他の動画配信サイトでも使えます)",
   "permissions": [
     "activeTab",
     "tabs",

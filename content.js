@@ -4,6 +4,7 @@
     const FLOATING_HOST_ID = '__ext_vss_floating_host__';
     let isCapturing = false;
     let floatingTimer = null;
+    const dAnimeTitleCache = new Map();
 
     function isShortcutPressed(e) {
         return (
@@ -15,6 +16,75 @@
             !e.isComposing &&
             !e.repeat
         );
+    }
+
+    async function getDAnimeTitle() {
+        const parts = [
+            document.querySelector('.backInfoTxt1')?.textContent,
+            document.querySelector('.backInfoTxt2')?.textContent,
+            document.querySelector('.backInfoTxt3')?.textContent,
+        ]
+            .map((s) => s?.replace(/\s+/g, ' ').trim())
+            .filter(Boolean);
+
+        // 重複を除いて結合（例: 劇場版などで作品名とサブタイトルが同一の場合）
+        const uniqueParts = parts.filter((val, idx, arr) => idx === 0 || val !== arr[idx - 1]);
+        if (uniqueParts.length > 0) {
+            return uniqueParts.join(' ');
+        }
+
+        const partId = new URLSearchParams(location.search).get('partId');
+        if (partId) {
+            if (dAnimeTitleCache.has(partId)) {
+                return dAnimeTitleCache.get(partId);
+            }
+            try {
+                const res = await fetch(
+                    `/animestore/rest/WS010105?partId=${encodeURIComponent(partId)}`,
+                    { credentials: 'include' }
+                );
+                if (res.ok) {
+                    const json = await res.json();
+                    const data = json?.data;
+                    if (data?.workTitle) {
+                        const rawParts = [data.workTitle, data.partDispNumber, data.partTitle]
+                            .map((s) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim() : ''))
+                            .filter(Boolean);
+                        const deduped = rawParts.filter(
+                            (val, idx, arr) => idx === 0 || val !== arr[idx - 1]
+                        );
+                        const apiTitle = deduped.join(' ');
+                        if (apiTitle) {
+                            dAnimeTitleCache.set(partId, apiTitle);
+                            return apiTitle;
+                        }
+                    }
+                }
+            } catch {
+                // ignore
+            }
+        }
+
+        return null;
+    }
+
+    async function resolveVideoTitle() {
+        if (location.hostname === 'animestore.docomo.ne.jp') {
+            const dAnimeTitle = await getDAnimeTitle();
+            if (dAnimeTitle) return dAnimeTitle;
+        }
+
+        const docTitle = (document.title || '').trim();
+        if (docTitle && docTitle !== '動画再生') {
+            return docTitle;
+        }
+
+        const mediaTitle = navigator.mediaSession?.metadata?.title?.trim();
+        if (mediaTitle) {
+            return mediaTitle;
+        }
+
+        return docTitle || 'screenshot';
     }
 
     function removeFloatingNotification() {
@@ -59,8 +129,12 @@
         floatingTimer = setTimeout(removeFloatingNotification, 2600);
     }
 
-    function showFloatingCard({ recordId, width, height, blob, autoCopied }) {
+    function showFloatingCard({ recordId, width, height, blob, autoCopied, floatingDuration }) {
         removeFloatingNotification();
+
+        const duration = Number(floatingDuration ?? 3000);
+        const isManualMode = duration === 0;
+        let hasActed = false;
 
         const host = document.createElement('div');
         host.id = FLOATING_HOST_ID;
@@ -175,28 +249,39 @@
         const btnSave = shadow.querySelector('#btn-save');
         const btnClose = shadow.querySelector('.close-btn');
 
-        const scheduleHide = (ms = 4000) => {
-            if (floatingTimer) clearTimeout(floatingTimer);
-            floatingTimer = setTimeout(removeFloatingNotification, ms);
-        };
-
-        card.addEventListener('mouseenter', () => {
+        const clearHideTimer = () => {
             if (floatingTimer) {
                 clearTimeout(floatingTimer);
                 floatingTimer = null;
             }
+        };
+
+        const scheduleHide = (ms) => {
+            clearHideTimer();
+            floatingTimer = setTimeout(removeFloatingNotification, ms);
+        };
+
+        card.addEventListener('mouseenter', clearHideTimer);
+        card.addEventListener('mouseleave', () => {
+            if (isManualMode) {
+                if (hasActed) scheduleHide(1000);
+            } else {
+                scheduleHide(hasActed ? 1000 : Math.min(duration, 1800));
+            }
         });
-        card.addEventListener('mouseleave', () => scheduleHide(1800));
 
         btnClose.addEventListener('click', removeFloatingNotification);
 
         btnCopy.addEventListener('click', async () => {
             try {
+                if (!blob) throw new Error('no blob');
                 await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
                 btnCopy.textContent = 'コピー完了 ✓';
             } catch {
                 btnCopy.textContent = 'コピー失敗';
             }
+            hasActed = true;
+            scheduleHide(1200);
         });
 
         btnSave.addEventListener('click', async () => {
@@ -212,11 +297,16 @@
                 btnSave.textContent = '保存失敗';
             } finally {
                 btnSave.disabled = false;
+                hasActed = true;
+                scheduleHide(1200);
             }
         });
 
         (document.body || document.documentElement).appendChild(host);
-        scheduleHide(4000);
+
+        if (!isManualMode) {
+            scheduleHide(duration);
+        }
     }
 
     function collectVideos(root, offsetX = 0, offsetY = 0, list = []) {
@@ -471,11 +561,11 @@
             return;
         }
 
+        const currentTime = video.currentTime;
         const restoreUI = hideAllExceptVideo(video);
         let rawRes;
 
         try {
-            // UIが完全に消えるまで待機
             await new Promise((resolve) => setTimeout(resolve, 100));
             await new Promise((resolve) => requestAnimationFrame(resolve));
             rawRes = await chrome.runtime.sendMessage({ action: 'captureRawTab' });
@@ -488,6 +578,7 @@
             return;
         }
 
+        const title = await resolveVideoTitle();
         const procRes = await chrome.runtime.sendMessage({
             action: 'processCapturedTab',
             tempId: rawRes.tempId,
@@ -495,8 +586,8 @@
             scale: window.devicePixelRatio,
             targetWidth: video.videoWidth,
             targetHeight: video.videoHeight,
-            title: document.title,
-            currentTime: video.currentTime,
+            title,
+            currentTime,
         });
 
         if (!procRes?.ok) {
@@ -515,17 +606,13 @@
         }
 
         if (procRes.settings?.floatingNotification) {
-            if (!blob) {
-                // 通知カードからのコピー用にBlobを保持していない場合、bytes取得のため再構築は避け、
-                // autoCopyがOFFでもカード内コピーが動くよう必要時のみ軽量取得せず、ここで確実にBlob化したい場合はDB参照またはbytes返却が必要。
-                // → カード表示時用にDBではなくbytesが必要になるケースに備え、下でフォールバック対応
-            }
             showFloatingCard({
                 recordId: procRes.recordId,
                 width: procRes.width,
                 height: procRes.height,
                 blob,
                 autoCopied,
+                floatingDuration: procRes.settings.floatingDuration,
             });
         }
     }
@@ -558,20 +645,22 @@
                 return;
             }
 
+            const currentTime = video.currentTime;
             const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
             if (!blob) {
                 showSimpleToast('画像の生成に失敗しました', true);
                 return;
             }
 
+            const title = await resolveVideoTitle();
             const pngBytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
             const saveRes = await chrome.runtime.sendMessage({
                 action: 'saveDirectCapture',
                 pngBytes,
                 width: canvas.width,
                 height: canvas.height,
-                title: document.title,
-                currentTime: video.currentTime,
+                title,
+                currentTime,
             });
 
             if (!saveRes?.ok) {
@@ -591,6 +680,7 @@
                     height: saveRes.height,
                     blob,
                     autoCopied,
+                    floatingDuration: saveRes.settings.floatingDuration,
                 });
             }
         } catch {

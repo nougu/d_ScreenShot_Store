@@ -5,6 +5,7 @@ const SETTINGS_KEY = 'vss_settings';
 
 export const DEFAULT_SETTINGS = {
     floatingNotification: false,
+    floatingDuration: 3000, // 3000 | 5000 | 10000 | 0 (0 = 操作するまで残る)
     autoCopy: false,
     saveSubfolder: '',
 };

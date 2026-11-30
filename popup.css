@@ -383,7 +383,7 @@ kbd {
 .settings-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .setting-row {
@@ -398,6 +398,12 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  transition: opacity 0.15s ease;
+}
+
+.setting-block.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
 }
 
 .setting-info {
@@ -450,7 +456,8 @@ kbd {
   transform: translateX(16px);
 }
 
-.text-input {
+.text-input,
+.select-input {
   width: 100%;
   padding: 7px 9px;
   border-radius: 6px;
@@ -461,7 +468,8 @@ kbd {
   outline: none;
 }
 
-.text-input:focus {
+.text-input:focus,
+.select-input:focus {
   border-color: #4978e8;
 }
 
