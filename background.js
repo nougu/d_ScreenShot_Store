@@ -1,8 +1,11 @@
 import {
     addScreenshot,
+    buildBatchFilename,
+    buildBatchFolderName,
     buildFilename,
     clearAllScreenshots,
     countScreenshots,
+    getAllScreenshotsDesc,
     getScreenshotById,
     getSettings,
 } from './db.js';
@@ -29,7 +32,6 @@ async function clearSessionData() {
     await updateBadge();
 }
 
-// ブラウザ起動時・インストール時・全ウィンドウ閉鎖時にIndexedDBを空にする
 chrome.runtime.onStartup.addListener(clearSessionData);
 chrome.runtime.onInstalled.addListener(clearSessionData);
 chrome.windows.onRemoved.addListener(async () => {
@@ -43,7 +45,6 @@ chrome.windows.onRemoved.addListener(async () => {
     }
 });
 
-// Service Worker内でBlobをData URLに変換 (URL.createObjectURL非対応環境向け)
 async function blobToDataUrl(blob) {
     const buffer = await blob.arrayBuffer();
     const bytes = new Uint8Array(buffer);
@@ -55,7 +56,6 @@ async function blobToDataUrl(blob) {
     return `data:${blob.type || 'image/png'};base64,${btoa(binary)}`;
 }
 
-// Chrome 157+ 以降でService Workerからの直接コピーが可能な場合に実行
 async function tryServiceWorkerCopy(blob) {
     try {
         if (typeof navigator !== 'undefined' && navigator.clipboard?.write) {
@@ -68,22 +68,21 @@ async function tryServiceWorkerCopy(blob) {
     return false;
 }
 
-async function downloadRecord(record, saveSubfolder) {
-    const dataUrl = await blobToDataUrl(record.blob);
-    const filename = buildFilename(record, saveSubfolder);
+async function downloadBlobWithFallback(blob, filename, fallbackName) {
+    const dataUrl = await blobToDataUrl(blob);
     try {
         await chrome.downloads.download({
             url: dataUrl,
             filename,
             saveAs: false,
+            conflictAction: 'uniquify',
         });
     } catch {
-        // サブフォルダ指定が不正等で拒否された場合は直下名でフォールバック
-        const fallbackName = buildFilename(record, '');
         await chrome.downloads.download({
             url: dataUrl,
             filename: fallbackName,
             saveAs: false,
+            conflictAction: 'uniquify',
         });
     }
 }
@@ -215,10 +214,59 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 return;
             }
             const settings = await getSettings();
-            await downloadRecord(record, settings.saveSubfolder);
+            await downloadBlobWithFallback(
+                record.blob,
+                buildFilename(record, settings.saveSubfolder),
+                buildFilename(record, '')
+            );
             sendResponse({ ok: true });
         })().catch((err) => {
             sendResponse({ ok: false, error: err?.message || 'download failed' });
+        });
+        return true;
+    }
+
+    if (msg.action === 'downloadAll') {
+        (async () => {
+            const list = await getAllScreenshotsDesc();
+            if (list.length === 0) {
+                sendResponse({ ok: false, error: 'empty' });
+                return;
+            }
+
+            // 時系列順（古い順 = 01, 02...）で1つのフォルダへ保存
+            const ordered = [...list].reverse();
+            const settings = await getSettings();
+            const batchFolder = buildBatchFolderName(new Date());
+
+            let savedCount = 0;
+            for (let i = 0; i < ordered.length; i++) {
+                const record = ordered[i];
+                const filename = buildBatchFilename(
+                    record,
+                    settings.saveSubfolder,
+                    batchFolder,
+                    i,
+                    ordered.length
+                );
+                const fallbackName = buildBatchFilename(
+                    record,
+                    '',
+                    batchFolder,
+                    i,
+                    ordered.length
+                );
+                await downloadBlobWithFallback(record.blob, filename, fallbackName);
+                savedCount++;
+
+                if (i < ordered.length - 1) {
+                    await new Promise((r) => setTimeout(r, 40));
+                }
+            }
+
+            sendResponse({ ok: true, count: savedCount, folder: batchFolder });
+        })().catch((err) => {
+            sendResponse({ ok: false, error: err?.message || 'downloadAll failed' });
         });
         return true;
     }

@@ -153,7 +153,15 @@ function sanitizeSegment(str) {
         .trim();
 }
 
-export function buildFilename(record, saveSubfolder = '') {
+function getFolderSegments(saveSubfolder = '') {
+    return String(saveSubfolder || '')
+        .replace(/\\/g, '/')
+        .split('/')
+        .map((seg) => sanitizeSegment(seg))
+        .filter((seg) => seg && seg !== '.' && seg !== '..');
+}
+
+function getBaseTitleAndTime(record) {
     const rawTitle = sanitizeSegment(record.title || 'screenshot');
     const safeTitle = (rawTitle || 'screenshot').slice(0, 80).replace(/[. ]+$/, '') || 'screenshot';
 
@@ -166,13 +174,33 @@ export function buildFilename(record, saveSubfolder = '') {
             ? `${h}h${String(m).padStart(2, '0')}m${String(s).padStart(2, '0')}s`
             : `${String(m).padStart(2, '0')}m${String(s).padStart(2, '0')}s`;
 
-    const baseName = `${safeTitle}_${timeLabel}.png`;
+    return { safeTitle, timeLabel };
+}
 
-    const folderSegments = String(saveSubfolder || '')
-        .replace(/\\/g, '/')
-        .split('/')
-        .map((seg) => sanitizeSegment(seg))
-        .filter((seg) => seg && seg !== '.' && seg !== '..');
+export function buildFilename(record, saveSubfolder = '') {
+    const { safeTitle, timeLabel } = getBaseTitleAndTime(record);
+    const baseName = `${safeTitle}_${timeLabel}.png`;
+    const folderSegments = getFolderSegments(saveSubfolder);
 
     return folderSegments.length > 0 ? `${folderSegments.join('/')}/${baseName}` : baseName;
+}
+
+export function buildBatchFolderName(date = new Date()) {
+    const yyyy = date.getFullYear();
+    const mm = String(date.getMonth() + 1).padStart(2, '0');
+    const dd = String(date.getDate()).padStart(2, '0');
+    const hh = String(date.getHours()).padStart(2, '0');
+    const mi = String(date.getMinutes()).padStart(2, '0');
+    const ss = String(date.getSeconds()).padStart(2, '0');
+    return `Screenshots_${yyyy}${mm}${dd}_${hh}${mi}${ss}`;
+}
+
+export function buildBatchFilename(record, saveSubfolder, batchFolderName, index, totalCount) {
+    const { safeTitle, timeLabel } = getBaseTitleAndTime(record);
+    const padLen = Math.max(2, String(totalCount).length);
+    const seq = String(index + 1).padStart(padLen, '0');
+    const baseName = `${seq}_${safeTitle}_${timeLabel}.png`;
+
+    const folderSegments = [...getFolderSegments(saveSubfolder), batchFolderName];
+    return `${folderSegments.join('/')}/${baseName}`;
 }

@@ -23,6 +23,7 @@ const metaSubEl = document.getElementById('meta-sub');
 const btnCopy = document.getElementById('btn-copy');
 const btnSave = document.getElementById('btn-save');
 const btnDelete = document.getElementById('btn-delete');
+const btnSaveAll = document.getElementById('btn-save-all');
 const btnClearAll = document.getElementById('btn-clear-all');
 const actionStatusEl = document.getElementById('action-status');
 
@@ -42,6 +43,7 @@ const objectUrls = new Map();
 let statusTimer = null;
 let clearAllConfirmTimer = null;
 let isSettingsOpen = false;
+let isSavingAll = false;
 
 function setStatus(text, isError = false) {
     if (statusTimer) clearTimeout(statusTimer);
@@ -50,7 +52,7 @@ function setStatus(text, isError = false) {
     if (text) {
         statusTimer = setTimeout(() => {
             actionStatusEl.textContent = '';
-        }, 2200);
+        }, 2500);
     }
 }
 
@@ -86,7 +88,8 @@ function updateRightPane() {
     btnCopy.disabled = !hasSelection;
     btnSave.disabled = !hasSelection;
     btnDelete.disabled = !hasSelection;
-    btnClearAll.disabled = !hasAny;
+    btnSaveAll.disabled = !hasAny || isSavingAll;
+    btnClearAll.disabled = !hasAny || isSavingAll;
 
     if (record) {
         metaTitleEl.textContent = record.title || '無題の動画';
@@ -239,7 +242,12 @@ btnSave.addEventListener('click', async () => {
     const filename = buildFilename(record, settings.saveSubfolder);
 
     try {
-        await chrome.downloads.download({ url, filename, saveAs: false });
+        await chrome.downloads.download({
+            url,
+            filename,
+            saveAs: false,
+            conflictAction: 'uniquify',
+        });
         setStatus('PCに保存しました');
     } catch {
         try {
@@ -247,6 +255,7 @@ btnSave.addEventListener('click', async () => {
                 url,
                 filename: buildFilename(record, ''),
                 saveAs: false,
+                conflictAction: 'uniquify',
             });
             setStatus('ダウンロードフォルダ直下に保存しました');
         } catch {
@@ -254,6 +263,29 @@ btnSave.addEventListener('click', async () => {
         }
     } finally {
         setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }
+});
+
+btnSaveAll.addEventListener('click', async () => {
+    if (screenshots.length === 0 || isSavingAll) return;
+
+    isSavingAll = true;
+    btnSaveAll.textContent = `保存中 (${screenshots.length}枚)...`;
+    updateRightPane();
+
+    try {
+        const res = await chrome.runtime.sendMessage({ action: 'downloadAll' });
+        if (res?.ok) {
+            setStatus(`${res.count}枚をフォルダに保存しました`);
+        } else {
+            setStatus('一括保存に失敗しました', true);
+        }
+    } catch {
+        setStatus('一括保存に失敗しました', true);
+    } finally {
+        isSavingAll = false;
+        btnSaveAll.textContent = 'すべてフォルダに保存';
+        updateRightPane();
     }
 });
 
