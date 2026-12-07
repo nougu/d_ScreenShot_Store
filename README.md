@@ -3,8 +3,9 @@
   <b>d_ScreenShot_Store(dSSS)</b>
 </h1>
 
-![GitHub Release](https://img.shields.io/github/v/release/nougu/d_ScreenShot_Store)
-![GitHub License](https://img.shields.io/github/license/nougu/d_ScreenShot_Store)
+[![GitHub Release](https://img.shields.io/github/v/release/nougu/d_ScreenShot_Store)](https://github.com/nougu/d_ScreenShot_Store/releases/latest)
+![GitHub License](https://img.shields.io/github/license/nougu/d_ScreenShot_Store?link=%3Flabel%3Dlicense)
+
 
 # 概要
 ### [某アニメストア](https://animestore.docomo.ne.jp/animestore)で快適にアニメをスクリーンショットするためのchrome拡張機能です。(他の動画配信サイトでも使用できます)
@@ -15,7 +16,7 @@
 ### 準備
 以下より本拡張機能のzipファイルをダウンロードし、任意の場所で展開する。
 
-![GitHub Release](https://img.shields.io/github/v/release/nougu/d_ScreenShot_Store)
+[![GitHub Release](https://img.shields.io/github/v/release/nougu/d_ScreenShot_Store)](https://github.com/nougu/d_ScreenShot_Store/releases/latest)
 
 
 ### 導入
