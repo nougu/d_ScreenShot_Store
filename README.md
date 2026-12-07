@@ -1,7 +1,4 @@
-<h1>
-  <img src="./icons/icon128.png" alt="アイコン" width="36" height="36" align="center" />
-  <b>d_ScreenShot_Store(dSSS)</b>
-</h1>
+# <img src="./assets/icons/icon128.png" alt="アイコン" width="36" height="36" align="center" /> **d_ScreenShot_Store(dSSS)**
 
 [![GitHub Release](https://img.shields.io/github/v/release/nougu/d_ScreenShot_Store)](https://github.com/nougu/d_ScreenShot_Store/releases/latest)
 ![GitHub License](https://img.shields.io/github/license/nougu/d_ScreenShot_Store?link=%3Flabel%3Dlicense)
@@ -26,9 +23,15 @@
 chrome://extensions
 ```
 
+<img src="./assets/images/Step1.png" alt="Step1" height="200">
+
 #### 2. 画面の右上の **デベロッパーモード** のスイッチを **オン** にする。
 
+<img src="./assets/images/Step2.png" alt="Step2" height="80">
+
 #### 3. 左上に表示される **「パッケージ化されていない拡張機能を読み込む」** ボタンをクリック。
+
+<img src="./assets/images/Step3.png" alt="Step3" height="100">
 
 #### 4. 展開したフォルダを選択する。
 
