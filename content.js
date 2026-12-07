@@ -18,6 +18,14 @@
         );
     }
 
+    function getExtensionIconUrl() {
+        try {
+            return chrome.runtime.getURL('assets/icons/icon128.png');
+        } catch {
+            return '';
+        }
+    }
+
     async function getDAnimeTitle() {
         const parts = [
             document.querySelector('.backInfoTxt1')?.textContent,
@@ -129,6 +137,73 @@
         floatingTimer = setTimeout(removeFloatingNotification, 2600);
     }
 
+    function showIconToast({ autoCopied }) {
+        removeFloatingNotification();
+
+        const host = document.createElement('div');
+        host.id = FLOATING_HOST_ID;
+        const shadow = host.attachShadow({ mode: 'open' });
+
+        shadow.innerHTML = `
+            <style>
+                .icon-toast {
+                    position: fixed;
+                    right: 22px;
+                    bottom: 22px;
+                    z-index: 2147483647;
+                    width: 40px;
+                    height: 40px;
+                    pointer-events: none;
+                    animation: vss-toast-life 0.95s ease forwards;
+                }
+                @keyframes vss-toast-life {
+                    0% { opacity: 0; transform: scale(0.88) translateY(4px); }
+                    15% { opacity: 1; transform: scale(1) translateY(0); }
+                    75% { opacity: 1; transform: scale(1) translateY(0); }
+                    100% { opacity: 0; transform: scale(0.96) translateY(2px); }
+                }
+                .icon {
+                    width: 100%;
+                    height: 100%;
+                    display: block;
+                    border-radius: 8px;
+                    object-fit: contain;
+                    filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.55));
+                }
+                .badge {
+                    position: absolute;
+                    right: -2px;
+                    bottom: -2px;
+                    width: 13px;
+                    height: 13px;
+                    border-radius: 50%;
+                    background: ${autoCopied ? '#3b61de' : '#22c55e'};
+                    border: 2px solid #141418;
+                    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+                    box-sizing: border-box;
+                }
+            </style>
+            <div class="icon-toast">
+                <img class="icon" alt="" />
+                <span class="badge"></span>
+            </div>
+        `;
+
+        const iconEl = shadow.querySelector('.icon');
+        const iconUrl = getExtensionIconUrl();
+        if (iconUrl) {
+            iconEl.addEventListener('error', () => {
+                iconEl.style.display = 'none';
+            });
+            iconEl.src = iconUrl;
+        } else {
+            iconEl.style.display = 'none';
+        }
+
+        (document.body || document.documentElement).appendChild(host);
+        floatingTimer = setTimeout(removeFloatingNotification, 1000);
+    }
+
     function showFloatingCard({ recordId, width, height, blob, autoCopied, floatingDuration }) {
         removeFloatingNotification();
 
@@ -149,9 +224,9 @@
                     z-index: 2147483647;
                     display: flex;
                     flex-direction: column;
-                    gap: 10px;
-                    min-width: 240px;
-                    padding: 12px 14px;
+                    gap: 8px;
+                    min-width: 248px;
+                    padding: 10px 12px;
                     border-radius: 12px;
                     background: rgba(24, 24, 28, 0.94);
                     backdrop-filter: blur(10px);
@@ -169,17 +244,31 @@
                     display: flex;
                     align-items: center;
                     justify-content: space-between;
-                    gap: 12px;
+                    gap: 10px;
+                }
+                .header-left {
+                    display: flex;
+                    align-items: center;
+                    gap: 7px;
+                    min-width: 0;
+                }
+                .icon {
+                    width: 18px;
+                    height: 18px;
+                    border-radius: 4px;
+                    object-fit: contain;
+                    flex-shrink: 0;
                 }
                 .title {
                     font-size: 12.5px;
                     font-weight: 600;
                     color: #ffffff;
+                    white-space: nowrap;
                 }
-                .sub {
+                .res {
                     font-size: 11px;
                     color: #a1a1aa;
-                    margin-top: 2px;
+                    white-space: nowrap;
                 }
                 .close-btn {
                     background: transparent;
@@ -190,6 +279,7 @@
                     line-height: 1;
                     padding: 2px 4px;
                     border-radius: 4px;
+                    flex-shrink: 0;
                 }
                 .close-btn:hover {
                     color: #ffffff;
@@ -203,7 +293,7 @@
                     flex: 1;
                     border: 1px solid rgba(255, 255, 255, 0.14);
                     border-radius: 7px;
-                    padding: 7px 10px;
+                    padding: 6px 10px;
                     font-size: 12px;
                     font-weight: 600;
                     cursor: pointer;
@@ -231,9 +321,10 @@
             </style>
             <div class="card">
                 <div class="header">
-                    <div>
-                        <div class="title">スクリーンショット完了</div>
-                        <div class="sub">${width}×${height}${autoCopied ? ' ・ コピー済み' : ''}</div>
+                    <div class="header-left">
+                        <img class="icon" alt="" />
+                        <span class="title">撮影完了</span>
+                        <span class="res">${width}×${height}</span>
                     </div>
                     <button class="close-btn" title="閉じる" aria-label="閉じる">×</button>
                 </div>
@@ -243,6 +334,17 @@
                 </div>
             </div>
         `;
+
+        const iconEl = shadow.querySelector('.icon');
+        const iconUrl = getExtensionIconUrl();
+        if (iconUrl) {
+            iconEl.addEventListener('error', () => {
+                iconEl.style.display = 'none';
+            });
+            iconEl.src = iconUrl;
+        } else {
+            iconEl.style.display = 'none';
+        }
 
         const card = shadow.querySelector('.card');
         const btnCopy = shadow.querySelector('#btn-copy');
@@ -306,6 +408,25 @@
 
         if (!isManualMode) {
             scheduleHide(duration);
+        }
+    }
+
+    function showCaptureNotification({ settings, recordId, width, height, blob, autoCopied }) {
+        const mode =
+            settings?.notificationMode ??
+            (settings?.floatingNotification ? 'card' : 'icon');
+
+        if (mode === 'card') {
+            showFloatingCard({
+                recordId,
+                width,
+                height,
+                blob,
+                autoCopied,
+                floatingDuration: settings?.floatingDuration,
+            });
+        } else if (mode === 'icon') {
+            showIconToast({ autoCopied });
         }
     }
 
@@ -402,6 +523,10 @@
         const elemW = rect.width;
         const elemH = rect.height;
 
+        if (elemW <= 0 || elemH <= 0 || video.videoWidth <= 0 || video.videoHeight <= 0) {
+            return { x: 0, y: 0, width: 0, height: 0 };
+        }
+
         const videoAspect = video.videoWidth / video.videoHeight;
         const elemAspect = elemW / elemH;
 
@@ -412,8 +537,18 @@
 
         const objectFit = getComputedStyle(video).objectFit || 'contain';
 
-        if (objectFit === 'contain' || objectFit === 'scale-down') {
-            if (elemAspect > videoAspect) {
+        if (objectFit === 'none') {
+            renderW = video.videoWidth;
+            renderH = video.videoHeight;
+            renderX = elemLeft + (elemW - renderW) / 2;
+            renderY = elemTop + (elemH - renderH) / 2;
+        } else if (objectFit === 'contain' || objectFit === 'scale-down') {
+            if (objectFit === 'scale-down' && video.videoWidth <= elemW && video.videoHeight <= elemH) {
+                renderW = video.videoWidth;
+                renderH = video.videoHeight;
+                renderX = elemLeft + (elemW - renderW) / 2;
+                renderY = elemTop + (elemH - renderH) / 2;
+            } else if (elemAspect > videoAspect) {
                 renderW = elemH * videoAspect;
                 renderX = elemLeft + (elemW - renderW) / 2;
             } else if (elemAspect < videoAspect) {
@@ -422,10 +557,10 @@
             }
         }
 
-        const clippedLeft = Math.max(0, renderX);
-        const clippedTop = Math.max(0, renderY);
-        const clippedRight = Math.min(window.innerWidth, renderX + renderW);
-        const clippedBottom = Math.min(window.innerHeight, renderY + renderH);
+        const clippedLeft = Math.max(0, elemLeft, renderX);
+        const clippedTop = Math.max(0, elemTop, renderY);
+        const clippedRight = Math.min(window.innerWidth, elemLeft + elemW, renderX + renderW);
+        const clippedBottom = Math.min(window.innerHeight, elemTop + elemH, renderY + renderH);
 
         return {
             x: clippedLeft,
@@ -605,16 +740,14 @@
             autoCopied = await copyBlobInPage(blob);
         }
 
-        if (procRes.settings?.floatingNotification) {
-            showFloatingCard({
-                recordId: procRes.recordId,
-                width: procRes.width,
-                height: procRes.height,
-                blob,
-                autoCopied,
-                floatingDuration: procRes.settings.floatingDuration,
-            });
-        }
+        showCaptureNotification({
+            settings: procRes.settings,
+            recordId: procRes.recordId,
+            width: procRes.width,
+            height: procRes.height,
+            blob,
+            autoCopied,
+        });
     }
 
     async function executeCapture(target) {
@@ -627,17 +760,19 @@
             canvas.width = video.videoWidth;
             canvas.height = video.videoHeight;
 
-            const ctx = canvas.getContext('2d');
-            let needsTabCapture = false;
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            let needsTabCapture = !ctx;
 
-            try {
-                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-                const isBlank = isCanvasBlankOrBlack(ctx, canvas.width, canvas.height);
-                if (video.mediaKeys != null && isBlank) {
+            if (ctx) {
+                try {
+                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                    const isBlank = isCanvasBlankOrBlack(ctx, canvas.width, canvas.height);
+                    if (video.mediaKeys != null && isBlank) {
+                        needsTabCapture = true;
+                    }
+                } catch {
                     needsTabCapture = true;
                 }
-            } catch {
-                needsTabCapture = true;
             }
 
             if (needsTabCapture) {
@@ -673,16 +808,14 @@
                 autoCopied = await copyBlobInPage(blob);
             }
 
-            if (saveRes.settings?.floatingNotification) {
-                showFloatingCard({
-                    recordId: saveRes.recordId,
-                    width: saveRes.width,
-                    height: saveRes.height,
-                    blob,
-                    autoCopied,
-                    floatingDuration: saveRes.settings.floatingDuration,
-                });
-            }
+            showCaptureNotification({
+                settings: saveRes.settings,
+                recordId: saveRes.recordId,
+                width: saveRes.width,
+                height: saveRes.height,
+                blob,
+                autoCopied,
+            });
         } catch {
             showSimpleToast('スクリーンショットに失敗しました', true);
         } finally {

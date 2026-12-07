@@ -27,7 +27,7 @@ const btnSaveAll = document.getElementById('btn-save-all');
 const btnClearAll = document.getElementById('btn-clear-all');
 const actionStatusEl = document.getElementById('action-status');
 
-const optFloating = document.getElementById('opt-floating');
+const optNotificationMode = document.getElementById('opt-notification-mode');
 const floatingDurationBlock = document.getElementById('floating-duration-block');
 const optFloatingDuration = document.getElementById('opt-floating-duration');
 const optAutoCopy = document.getElementById('opt-autocopy');
@@ -39,7 +39,8 @@ const zoomImg = document.getElementById('zoom-img');
 
 let screenshots = [];
 let selectedId = null;
-const objectUrls = new Map();
+const thumbObjectUrls = new Map();
+let zoomObjectUrl = null;
 let statusTimer = null;
 let clearAllConfirmTimer = null;
 let isSettingsOpen = false;
@@ -56,22 +57,29 @@ function setStatus(text, isError = false) {
     }
 }
 
-function getObjectUrl(record) {
-    let url = objectUrls.get(record.id);
+function getThumbObjectUrl(record) {
+    let url = thumbObjectUrls.get(record.id);
     if (!url) {
-        url = URL.createObjectURL(record.blob);
-        objectUrls.set(record.id, url);
+        url = URL.createObjectURL(record.thumbBlob || record.blob);
+        thumbObjectUrls.set(record.id, url);
     }
     return url;
 }
 
-function revokeUnusedUrls(currentList) {
+function revokeUnusedThumbUrls(currentList) {
     const validIds = new Set(currentList.map((r) => r.id));
-    for (const [id, url] of objectUrls.entries()) {
+    for (const [id, url] of thumbObjectUrls.entries()) {
         if (!validIds.has(id)) {
             URL.revokeObjectURL(url);
-            objectUrls.delete(id);
+            thumbObjectUrls.delete(id);
         }
+    }
+}
+
+function revokeZoomUrl() {
+    if (zoomObjectUrl) {
+        URL.revokeObjectURL(zoomObjectUrl);
+        zoomObjectUrl = null;
     }
 }
 
@@ -115,17 +123,20 @@ function selectById(id, scrollIntoView = false) {
 
 function openZoom(record) {
     if (!record) return;
-    zoomImg.src = getObjectUrl(record);
+    revokeZoomUrl();
+    zoomObjectUrl = URL.createObjectURL(record.blob);
+    zoomImg.src = zoomObjectUrl;
     zoomModal.classList.remove('hidden');
 }
 
 function closeZoom() {
     zoomModal.classList.add('hidden');
     zoomImg.removeAttribute('src');
+    revokeZoomUrl();
 }
 
 function renderList() {
-    revokeUnusedUrls(screenshots);
+    revokeUnusedThumbUrls(screenshots);
     thumbListEl.innerHTML = '';
 
     if (screenshots.length === 0) {
@@ -152,7 +163,7 @@ function renderList() {
         imgWrap.className = 'thumb-img-wrap';
 
         const img = document.createElement('img');
-        img.src = getObjectUrl(record);
+        img.src = getThumbObjectUrl(record);
         img.alt = record.title || 'Screenshot';
         img.loading = 'lazy';
 
@@ -213,9 +224,9 @@ function toggleSettingsView(open) {
 }
 
 function syncFloatingDurationState() {
-    const enabled = optFloating.checked;
-    optFloatingDuration.disabled = !enabled;
-    floatingDurationBlock.classList.toggle('is-disabled', !enabled);
+    const isCard = optNotificationMode.value === 'card';
+    optFloatingDuration.disabled = !isCard;
+    floatingDurationBlock.classList.toggle('is-disabled', !isCard);
 }
 
 // ボタンイベント
@@ -340,16 +351,16 @@ btnClearAll.addEventListener('click', async () => {
 // 設定の読み込みと保存
 async function initSettings() {
     const settings = await getSettings();
-    optFloating.checked = !!settings.floatingNotification;
+    optNotificationMode.value = settings.notificationMode || 'icon';
     optFloatingDuration.value = String(settings.floatingDuration ?? 3000);
     optAutoCopy.checked = !!settings.autoCopy;
     optSubfolder.value = settings.saveSubfolder || '';
     syncFloatingDurationState();
 }
 
-optFloating.addEventListener('change', () => {
+optNotificationMode.addEventListener('change', () => {
     syncFloatingDurationState();
-    saveSettings({ floatingNotification: optFloating.checked });
+    saveSettings({ notificationMode: optNotificationMode.value });
 });
 
 optFloatingDuration.addEventListener('change', () => {
@@ -400,10 +411,11 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('unload', () => {
-    for (const url of objectUrls.values()) {
+    for (const url of thumbObjectUrls.values()) {
         URL.revokeObjectURL(url);
     }
-    objectUrls.clear();
+    thumbObjectUrls.clear();
+    revokeZoomUrl();
 });
 
 // 初期化

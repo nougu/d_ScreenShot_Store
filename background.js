@@ -10,6 +10,9 @@ import {
     getSettings,
 } from './db.js';
 
+const THUMB_MAX_WIDTH = 360;
+const THUMB_JPEG_QUALITY = 0.82;
+
 const tempRawCaptures = new Map();
 
 async function updateBadge() {
@@ -87,16 +90,65 @@ async function downloadBlobWithFallback(blob, filename, fallbackName) {
     }
 }
 
+async function createThumbnailBlob(source, width, height) {
+    try {
+        const srcW = Math.max(1, Math.round(width));
+        const srcH = Math.max(1, Math.round(height));
+        const thumbW = Math.min(THUMB_MAX_WIDTH, srcW);
+        const thumbH = Math.max(1, Math.round((srcH * thumbW) / srcW));
+
+        const thumbCanvas = new OffscreenCanvas(thumbW, thumbH);
+        const ctx = thumbCanvas.getContext('2d');
+        if (!ctx) return null;
+
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(source, 0, 0, thumbW, thumbH);
+
+        return await thumbCanvas.convertToBlob({
+            type: 'image/jpeg',
+            quality: THUMB_JPEG_QUALITY,
+        });
+    } catch {
+        return null;
+    }
+}
+
+async function createThumbnailFromBlob(pngBlob, width, height) {
+    let bitmap = null;
+    try {
+        bitmap = await createImageBitmap(pngBlob);
+        return await createThumbnailBlob(
+            bitmap,
+            width || bitmap.width,
+            height || bitmap.height
+        );
+    } catch {
+        return null;
+    } finally {
+        if (bitmap) bitmap.close();
+    }
+}
+
 async function cropRawCapture(rawDataUrl, rect, scale, targetWidth, targetHeight) {
     const res = await fetch(rawDataUrl);
     const rawBlob = await res.blob();
     const bitmap = await createImageBitmap(rawBlob);
 
     try {
-        const sx = Math.max(0, Math.min(bitmap.width - 1, Math.floor(rect.x * scale)));
-        const sy = Math.max(0, Math.min(bitmap.height - 1, Math.floor(rect.y * scale)));
-        const sw = Math.max(1, Math.min(bitmap.width - sx, Math.floor(rect.width * scale)));
-        const sh = Math.max(1, Math.min(bitmap.height - sy, Math.floor(rect.height * scale)));
+        // サブピクセル境界で外側の黒帯・背景を拾わないよう内側へ丸める（浮動小数点誤差許容あり）
+        const EPS = 0.001;
+        const rawLeft = rect.x * scale;
+        const rawTop = rect.y * scale;
+        const rawRight = (rect.x + rect.width) * scale;
+        const rawBottom = (rect.y + rect.height) * scale;
+
+        const sx = Math.max(0, Math.min(bitmap.width - 1, Math.ceil(rawLeft - EPS)));
+        const sy = Math.max(0, Math.min(bitmap.height - 1, Math.ceil(rawTop - EPS)));
+        const ex = Math.max(sx + 1, Math.min(bitmap.width, Math.floor(rawRight + EPS)));
+        const ey = Math.max(sy + 1, Math.min(bitmap.height, Math.floor(rawBottom + EPS)));
+        const sw = ex - sx;
+        const sh = ey - sy;
 
         const outW = Math.max(1, Math.round(targetWidth || sw));
         const outH = Math.max(1, Math.round(targetHeight || sh));
@@ -107,17 +159,27 @@ async function cropRawCapture(rawDataUrl, rect, scale, targetWidth, targetHeight
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, outW, outH);
 
+        const thumbBlob = await createThumbnailBlob(canvas, outW, outH);
         const pngBlob = await canvas.convertToBlob({ type: 'image/png' });
-        return { pngBlob, width: outW, height: outH };
+        return { pngBlob, thumbBlob, width: outW, height: outH };
     } finally {
         bitmap.close();
     }
 }
 
-async function saveAndPrepareResponse(pngBlob, width, height, title, currentTime, includeBytesIfNeeded) {
+async function saveAndPrepareResponse(
+    pngBlob,
+    thumbBlob,
+    width,
+    height,
+    title,
+    currentTime,
+    includeBytesIfNeeded
+) {
     const record = {
         id: crypto.randomUUID(),
         blob: pngBlob,
+        thumbBlob: thumbBlob || null,
         width,
         height,
         title: title || '',
@@ -137,7 +199,8 @@ async function saveAndPrepareResponse(pngBlob, width, height, title, currentTime
     }
 
     const needsBytesInPage =
-        includeBytesIfNeeded && ((settings.autoCopy && !autoCopied) || settings.floatingNotification);
+        includeBytesIfNeeded &&
+        ((settings.autoCopy && !autoCopied) || settings.notificationMode === 'card');
 
     if (needsBytesInPage) {
         pngBytes = Array.from(new Uint8Array(await pngBlob.arrayBuffer()));
@@ -183,8 +246,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         }
 
         cropRawCapture(rawDataUrl, msg.rect, msg.scale, msg.targetWidth, msg.targetHeight)
-            .then(({ pngBlob, width, height }) =>
-                saveAndPrepareResponse(pngBlob, width, height, msg.title, msg.currentTime, true)
+            .then(({ pngBlob, thumbBlob, width, height }) =>
+                saveAndPrepareResponse(
+                    pngBlob,
+                    thumbBlob,
+                    width,
+                    height,
+                    msg.title,
+                    msg.currentTime,
+                    true
+                )
             )
             .then(sendResponse)
             .catch((err) => sendResponse({ ok: false, error: err?.message || 'process failed' }));
@@ -193,14 +264,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
     if (msg.action === 'saveDirectCapture') {
         const pngBlob = new Blob([new Uint8Array(msg.pngBytes)], { type: 'image/png' });
-        saveAndPrepareResponse(
-            pngBlob,
-            msg.width,
-            msg.height,
-            msg.title,
-            msg.currentTime,
-            false
-        )
+        createThumbnailFromBlob(pngBlob, msg.width, msg.height)
+            .then((thumbBlob) =>
+                saveAndPrepareResponse(
+                    pngBlob,
+                    thumbBlob,
+                    msg.width,
+                    msg.height,
+                    msg.title,
+                    msg.currentTime,
+                    false
+                )
+            )
             .then(sendResponse)
             .catch((err) => sendResponse({ ok: false, error: err?.message || 'save failed' }));
         return true;
@@ -286,7 +361,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.action === 'openShortcutsPage') {
         chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
         sendResponse({ ok: true });
-        return;
+        return true;
     }
 });
 

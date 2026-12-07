@@ -56,13 +56,14 @@
       <!-- 設定ビュー -->
       <div id="settings-view" class="pane-body hidden">
         <div class="settings-list">
-          <label class="setting-row">
-            <div class="setting-info">
-              <span class="setting-name">ページ内フローティング通知</span>
-              <span class="setting-desc">撮影時に右下へコピー/保存カードを表示</span>
-            </div>
-            <input type="checkbox" id="opt-floating" class="toggle">
-          </label>
+          <div class="setting-block">
+            <label for="opt-notification-mode" class="setting-name">撮影後の画面内通知</label>
+            <select id="opt-notification-mode" class="select-input">
+              <option value="icon">アイコンのみ（控えめ）</option>
+              <option value="card">カード表示（コピー・保存ボタン）</option>
+              <option value="none">表示しない（オフ）</option>
+            </select>
+          </div>
 
           <div class="setting-block" id="floating-duration-block">
             <label for="opt-floating-duration" class="setting-name">通知の表示時間</label>

@@ -4,15 +4,23 @@ const STORE_NAME = 'screenshots';
 const SETTINGS_KEY = 'vss_settings';
 
 export const DEFAULT_SETTINGS = {
-    floatingNotification: false,
-    floatingDuration: 3000, // 3000 | 5000 | 10000 | 0 (0 = 操作するまで残る)
+    notificationMode: 'icon', // 'icon' | 'card' | 'none'
+    floatingDuration: 3000,   // 3000 | 5000 | 10000 | 0 (0 = 操作するまで残る)
     autoCopy: false,
     saveSubfolder: '',
 };
 
 export async function getSettings() {
     const res = await chrome.storage.local.get(SETTINGS_KEY);
-    return { ...DEFAULT_SETTINGS, ...(res[SETTINGS_KEY] || {}) };
+    const raw = res[SETTINGS_KEY] || {};
+    const merged = { ...DEFAULT_SETTINGS, ...raw };
+
+    // 旧設定 (floatingNotification: boolean) からの互換移行
+    if (raw.notificationMode === undefined && raw.floatingNotification === true) {
+        merged.notificationMode = 'card';
+    }
+
+    return merged;
 }
 
 export async function saveSettings(partial) {
