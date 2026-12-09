@@ -2,8 +2,11 @@
     'use strict';
 
     const FLOATING_HOST_ID = '__ext_vss_floating_host__';
+    const MODIFIER_KEYS = new Set(['Control', 'Alt', 'Shift', 'Meta', 'AltGraph']);
+
     let isCapturing = false;
     let floatingTimer = null;
+    let suppressKeySUntil = 0;
     const dAnimeTitleCache = new Map();
 
     function isShortcutPressed(e) {
@@ -16,6 +19,46 @@
             !e.isComposing &&
             !e.repeat
         );
+    }
+
+    function isEditableElement(el) {
+        if (!el || !(el instanceof Element)) return false;
+        const tag = el.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+        if (el.isContentEditable) return true;
+        if (el.shadowRoot?.activeElement) {
+            return isEditableElement(el.shadowRoot.activeElement);
+        }
+        return false;
+    }
+
+    function isFullscreenActive() {
+        if (document.fullscreenElement || document.webkitFullscreenElement) {
+            return true;
+        }
+        try {
+            if (window.top && window.top !== window) {
+                return Boolean(
+                    window.top.document.fullscreenElement ||
+                        window.top.document.webkitFullscreenElement
+                );
+            }
+        } catch {
+            // cross-origin
+        }
+        return false;
+    }
+
+    function shouldSuppressFullscreenKeyEvent(e) {
+        try {
+            if (!MODIFIER_KEYS.has(e.key)) return false;
+            if (!isFullscreenActive()) return false;
+            if (isEditableElement(document.activeElement)) return false;
+            if (e.target instanceof Element && isEditableElement(e.target)) return false;
+            return Boolean(findTargetVideo());
+        } catch {
+            return false;
+        }
     }
 
     function getExtensionIconUrl() {
@@ -826,16 +869,60 @@
     window.addEventListener(
         'keydown',
         (e) => {
-            if (!isShortcutPressed(e)) return;
+            if (isShortcutPressed(e)) {
+                const target = findTargetVideo();
+                if (!target) return;
 
-            const target = findTargetVideo();
-            if (!target) return;
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+                suppressKeySUntil = Date.now() + 1500;
 
-            e.preventDefault();
-            e.stopPropagation();
-            e.stopImmediatePropagation();
+                executeCapture(target);
+                return;
+            }
 
-            executeCapture(target);
+            if (shouldSuppressFullscreenKeyEvent(e)) {
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+            }
+        },
+        true
+    );
+
+    window.addEventListener(
+        'keypress',
+        (e) => {
+            if (e.code === 'KeyS' && Date.now() <= suppressKeySUntil) {
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+                return;
+            }
+
+            if (shouldSuppressFullscreenKeyEvent(e)) {
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+            }
+        },
+        true
+    );
+
+    window.addEventListener(
+        'keyup',
+        (e) => {
+            if (e.code === 'KeyS' && Date.now() <= suppressKeySUntil) {
+                suppressKeySUntil = 0;
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+                return;
+            }
+
+            if (shouldSuppressFullscreenKeyEvent(e)) {
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+            }
         },
         true
     );
@@ -854,6 +941,9 @@
 
         const target = findTargetVideo();
         if (target) {
+            if (isFullscreenActive()) {
+                suppressKeySUntil = Date.now() + 1500;
+            }
             executeCapture(target);
         }
     });

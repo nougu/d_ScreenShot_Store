@@ -10,8 +10,9 @@ import {
     getSettings,
 } from './db.js';
 
-const THUMB_MAX_WIDTH = 360;
-const THUMB_JPEG_QUALITY = 0.82;
+const THUMB_MAX_WIDTH = 760;
+const THUMB_WEBP_QUALITY = 0.92;
+const THUMB_JPEG_FALLBACK_QUALITY = 0.90;
 
 const tempRawCaptures = new Map();
 
@@ -105,10 +106,17 @@ async function createThumbnailBlob(source, width, height) {
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(source, 0, 0, thumbW, thumbH);
 
-        return await thumbCanvas.convertToBlob({
-            type: 'image/jpeg',
-            quality: THUMB_JPEG_QUALITY,
-        });
+        try {
+            return await thumbCanvas.convertToBlob({
+                type: 'image/webp',
+                quality: THUMB_WEBP_QUALITY,
+            });
+        } catch {
+            return await thumbCanvas.convertToBlob({
+                type: 'image/jpeg',
+                quality: THUMB_JPEG_FALLBACK_QUALITY,
+            });
+        }
     } catch {
         return null;
     }
