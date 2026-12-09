@@ -111,6 +111,26 @@ export async function deleteScreenshot(id) {
     });
 }
 
+export async function deleteScreenshots(ids) {
+    if (!Array.isArray(ids) || ids.length === 0) return;
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        for (const id of ids) {
+            store.delete(id);
+        }
+        tx.oncomplete = () => {
+            db.close();
+            resolve();
+        };
+        tx.onerror = () => {
+            db.close();
+            reject(tx.error);
+        };
+    });
+}
+
 export async function clearAllScreenshots() {
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -161,17 +181,27 @@ function sanitizeSegment(str) {
         .trim();
 }
 
+function toSafeWindowsSegment(raw, maxLen, fallback = 'screenshot') {
+    let safe = sanitizeSegment(raw || '').slice(0, maxLen).replace(/[. ]+$/, '');
+    if (!safe || safe === '.' || safe === '..') {
+        return fallback;
+    }
+    if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(safe)) {
+        safe = `_${safe}`;
+    }
+    return safe;
+}
+
 function getFolderSegments(saveSubfolder = '') {
     return String(saveSubfolder || '')
         .replace(/\\/g, '/')
         .split('/')
-        .map((seg) => sanitizeSegment(seg))
+        .map((seg) => sanitizeSegment(seg).replace(/[. ]+$/, ''))
         .filter((seg) => seg && seg !== '.' && seg !== '..');
 }
 
-function getBaseTitleAndTime(record) {
-    const rawTitle = sanitizeSegment(record.title || 'screenshot');
-    const safeTitle = (rawTitle || 'screenshot').slice(0, 80).replace(/[. ]+$/, '') || 'screenshot';
+function getBaseTitleAndTime(record, maxTitleLen = 80) {
+    const safeTitle = toSafeWindowsSegment(record.title || 'screenshot', maxTitleLen, 'screenshot');
 
     const total = Math.max(0, Math.floor(record.currentTime || 0));
     const h = Math.floor(total / 3600);
@@ -186,25 +216,41 @@ function getBaseTitleAndTime(record) {
 }
 
 export function buildFilename(record, saveSubfolder = '') {
-    const { safeTitle, timeLabel } = getBaseTitleAndTime(record);
+    const { safeTitle, timeLabel } = getBaseTitleAndTime(record, 80);
     const baseName = `${safeTitle}_${timeLabel}.png`;
     const folderSegments = getFolderSegments(saveSubfolder);
 
     return folderSegments.length > 0 ? `${folderSegments.join('/')}/${baseName}` : baseName;
 }
 
-export function buildBatchFolderName(date = new Date()) {
+export function buildBatchFolderName(records = [], date = new Date()) {
     const yyyy = date.getFullYear();
     const mm = String(date.getMonth() + 1).padStart(2, '0');
     const dd = String(date.getDate()).padStart(2, '0');
     const hh = String(date.getHours()).padStart(2, '0');
     const mi = String(date.getMinutes()).padStart(2, '0');
     const ss = String(date.getSeconds()).padStart(2, '0');
-    return `Screenshots_${yyyy}${mm}${dd}_${hh}${mi}${ss}`;
+    const timestamp = `${yyyy}${mm}${dd}_${hh}${mi}${ss}`;
+
+    const titles = new Set(
+        records
+            .map((r) => sanitizeSegment(r?.title || ''))
+            .filter((t) => t && t !== 'screenshot' && t !== '動画再生')
+    );
+
+    if (titles.size === 1) {
+        const singleTitle = [...titles][0];
+        const safeFolderTitle = toSafeWindowsSegment(singleTitle, 50, '');
+        if (safeFolderTitle) {
+            return `${safeFolderTitle}_${timestamp}`;
+        }
+    }
+
+    return `Screenshots_${timestamp}`;
 }
 
 export function buildBatchFilename(record, saveSubfolder, batchFolderName, index, totalCount) {
-    const { safeTitle, timeLabel } = getBaseTitleAndTime(record);
+    const { safeTitle, timeLabel } = getBaseTitleAndTime(record, 50);
     const padLen = Math.max(2, String(totalCount).length);
     const seq = String(index + 1).padStart(padLen, '0');
     const baseName = `${seq}_${safeTitle}_${timeLabel}.png`;

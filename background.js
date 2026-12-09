@@ -304,15 +304,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.action === 'downloadAll') {
         (async () => {
             const list = await getAllScreenshotsDesc();
-            if (list.length === 0) {
+            const idSet = Array.isArray(msg.ids) && msg.ids.length > 0 ? new Set(msg.ids) : null;
+            const targetList = idSet ? list.filter((r) => idSet.has(r.id)) : list;
+
+            if (targetList.length === 0) {
                 sendResponse({ ok: false, error: 'empty' });
                 return;
             }
 
             // 時系列順（古い順 = 01, 02...）で1つのフォルダへ保存
-            const ordered = [...list].reverse();
+            const ordered = [...targetList].reverse();
             const settings = await getSettings();
-            const batchFolder = buildBatchFolderName(new Date());
+            const batchFolder = buildBatchFolderName(ordered, new Date());
 
             let savedCount = 0;
             for (let i = 0; i < ordered.length; i++) {

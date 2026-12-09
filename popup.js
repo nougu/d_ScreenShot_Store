@@ -2,11 +2,17 @@ import {
     buildFilename,
     clearAllScreenshots,
     deleteScreenshot,
+    deleteScreenshots,
     formatTime,
     getAllScreenshotsDesc,
     getSettings,
     saveSettings,
 } from './db.js';
+
+const leftHeaderEl = document.getElementById('left-header');
+const chkSelectAll = document.getElementById('chk-select-all');
+const selectionCountEl = document.getElementById('selection-count');
+const btnClearSelection = document.getElementById('btn-clear-selection');
 
 const thumbListEl = document.getElementById('thumb-list');
 const emptyStateEl = document.getElementById('empty-state');
@@ -39,6 +45,8 @@ const zoomImg = document.getElementById('zoom-img');
 
 let screenshots = [];
 let selectedId = null;
+const checkedIds = new Set();
+let lastCheckedId = null;
 const thumbObjectUrls = new Map();
 let zoomObjectUrl = null;
 let statusTimer = null;
@@ -76,6 +84,18 @@ function revokeUnusedThumbUrls(currentList) {
     }
 }
 
+function pruneCheckedIds() {
+    const validIds = new Set(screenshots.map((r) => r.id));
+    for (const id of checkedIds) {
+        if (!validIds.has(id)) {
+            checkedIds.delete(id);
+        }
+    }
+    if (lastCheckedId && !validIds.has(lastCheckedId)) {
+        lastCheckedId = null;
+    }
+}
+
 function revokeZoomUrl() {
     if (zoomObjectUrl) {
         URL.revokeObjectURL(zoomObjectUrl);
@@ -87,10 +107,64 @@ function getSelectedRecord() {
     return screenshots.find((r) => r.id === selectedId) || null;
 }
 
+function getBatchButtonLabels() {
+    const checkedCount = checkedIds.size;
+    if (checkedCount > 0) {
+        return {
+            saveLabel: `選択した${checkedCount}枚をフォルダに保存`,
+            deleteLabel: `選択した${checkedCount}枚を削除`,
+        };
+    }
+    return {
+        saveLabel: 'すべてフォルダに保存',
+        deleteLabel: 'すべて削除',
+    };
+}
+
+function resetClearAllConfirm() {
+    if (clearAllConfirmTimer) {
+        clearTimeout(clearAllConfirmTimer);
+        clearAllConfirmTimer = null;
+    }
+    btnClearAll.classList.remove('confirming');
+    btnClearAll.textContent = getBatchButtonLabels().deleteLabel;
+}
+
+function syncSelectionUI() {
+    const totalCount = screenshots.length;
+    const checkedCount = checkedIds.size;
+
+    leftHeaderEl.classList.toggle('hidden', totalCount === 0);
+
+    chkSelectAll.checked = totalCount > 0 && checkedCount === totalCount;
+    chkSelectAll.indeterminate = checkedCount > 0 && checkedCount < totalCount;
+
+    if (checkedCount > 0) {
+        selectionCountEl.textContent = `${checkedCount}枚選択中`;
+        selectionCountEl.classList.add('is-active');
+        btnClearSelection.classList.remove('hidden');
+    } else {
+        selectionCountEl.textContent = `全 ${totalCount} 枚`;
+        selectionCountEl.classList.remove('is-active');
+        btnClearSelection.classList.add('hidden');
+    }
+
+    const cards = thumbListEl.querySelectorAll('.thumb-card');
+    cards.forEach((card) => {
+        const isChecked = checkedIds.has(card.dataset.id);
+        card.classList.toggle('checked', isChecked);
+        const input = card.querySelector('.thumb-check-input');
+        if (input) input.checked = isChecked;
+    });
+}
+
 function updateRightPane() {
     const record = getSelectedRecord();
     const hasSelection = !!record;
     const hasAny = screenshots.length > 0;
+    const checkedCount = checkedIds.size;
+    const targetCount = checkedCount > 0 ? checkedCount : screenshots.length;
+    const { saveLabel, deleteLabel } = getBatchButtonLabels();
 
     countBadgeEl.textContent = String(screenshots.length);
     btnCopy.disabled = !hasSelection;
@@ -98,6 +172,11 @@ function updateRightPane() {
     btnDelete.disabled = !hasSelection;
     btnSaveAll.disabled = !hasAny || isSavingAll;
     btnClearAll.disabled = !hasAny || isSavingAll;
+
+    btnSaveAll.textContent = isSavingAll ? `保存中 (${targetCount}枚)...` : saveLabel;
+    if (!btnClearAll.classList.contains('confirming')) {
+        btnClearAll.textContent = deleteLabel;
+    }
 
     if (record) {
         metaTitleEl.textContent = record.title || '無題の動画';
@@ -135,13 +214,44 @@ function closeZoom() {
     revokeZoomUrl();
 }
 
+function handleCardCheckboxClick(recordId, nextChecked, isShiftKey) {
+    if (isShiftKey && lastCheckedId && lastCheckedId !== recordId) {
+        const anchorIdx = screenshots.findIndex((r) => r.id === lastCheckedId);
+        const currentIdx = screenshots.findIndex((r) => r.id === recordId);
+        if (anchorIdx !== -1 && currentIdx !== -1) {
+            const start = Math.min(anchorIdx, currentIdx);
+            const end = Math.max(anchorIdx, currentIdx);
+            for (let i = start; i <= end; i++) {
+                if (nextChecked) {
+                    checkedIds.add(screenshots[i].id);
+                } else {
+                    checkedIds.delete(screenshots[i].id);
+                }
+            }
+        }
+    } else {
+        if (nextChecked) {
+            checkedIds.add(recordId);
+        } else {
+            checkedIds.delete(recordId);
+        }
+    }
+
+    lastCheckedId = recordId;
+    resetClearAllConfirm();
+    syncSelectionUI();
+    updateRightPane();
+}
+
 function renderList() {
+    pruneCheckedIds();
     revokeUnusedThumbUrls(screenshots);
     thumbListEl.innerHTML = '';
 
     if (screenshots.length === 0) {
         emptyStateEl.classList.remove('hidden');
         selectedId = null;
+        syncSelectionUI();
         updateRightPane();
         return;
     }
@@ -155,8 +265,13 @@ function renderList() {
     const fragment = document.createDocumentFragment();
 
     for (const record of screenshots) {
+        const isChecked = checkedIds.has(record.id);
+
         const card = document.createElement('div');
-        card.className = 'thumb-card' + (record.id === selectedId ? ' selected' : '');
+        card.className =
+            'thumb-card' +
+            (record.id === selectedId ? ' selected' : '') +
+            (isChecked ? ' checked' : '');
         card.dataset.id = record.id;
 
         const imgWrap = document.createElement('div');
@@ -166,6 +281,24 @@ function renderList() {
         img.src = getThumbObjectUrl(record);
         img.alt = record.title || 'Screenshot';
         img.loading = 'lazy';
+
+        const checkLabel = document.createElement('label');
+        checkLabel.className = 'thumb-check-label';
+        checkLabel.title = '複数選択（Shift+クリックで範囲選択）';
+
+        const checkInput = document.createElement('input');
+        checkInput.type = 'checkbox';
+        checkInput.className = 'custom-check thumb-check-input';
+        checkInput.checked = isChecked;
+
+        checkLabel.addEventListener('click', (e) => e.stopPropagation());
+        checkLabel.addEventListener('dblclick', (e) => e.stopPropagation());
+        checkInput.addEventListener('click', (e) => {
+            e.stopPropagation();
+            handleCardCheckboxClick(record.id, checkInput.checked, e.shiftKey);
+        });
+
+        checkLabel.appendChild(checkInput);
 
         const zoomBtn = document.createElement('button');
         zoomBtn.className = 'thumb-zoom-btn';
@@ -178,6 +311,7 @@ function renderList() {
         });
 
         imgWrap.appendChild(img);
+        imgWrap.appendChild(checkLabel);
         imgWrap.appendChild(zoomBtn);
 
         const footer = document.createElement('div');
@@ -207,6 +341,7 @@ function renderList() {
     }
 
     thumbListEl.appendChild(fragment);
+    syncSelectionUI();
     updateRightPane();
 }
 
@@ -228,6 +363,27 @@ function syncFloatingDurationState() {
     optFloatingDuration.disabled = !isCard;
     floatingDurationBlock.classList.toggle('is-disabled', !isCard);
 }
+
+// 複数選択ヘッダーイベント
+chkSelectAll.addEventListener('change', () => {
+    if (chkSelectAll.checked) {
+        for (const r of screenshots) checkedIds.add(r.id);
+    } else {
+        checkedIds.clear();
+    }
+    lastCheckedId = null;
+    resetClearAllConfirm();
+    syncSelectionUI();
+    updateRightPane();
+});
+
+btnClearSelection.addEventListener('click', () => {
+    checkedIds.clear();
+    lastCheckedId = null;
+    resetClearAllConfirm();
+    syncSelectionUI();
+    updateRightPane();
+});
 
 // ボタンイベント
 btnToggleSettings.addEventListener('click', () => toggleSettingsView(!isSettingsOpen));
@@ -280,12 +436,16 @@ btnSave.addEventListener('click', async () => {
 btnSaveAll.addEventListener('click', async () => {
     if (screenshots.length === 0 || isSavingAll) return;
 
+    const targetIds = checkedIds.size > 0 ? Array.from(checkedIds) : null;
+
     isSavingAll = true;
-    btnSaveAll.textContent = `保存中 (${screenshots.length}枚)...`;
     updateRightPane();
 
     try {
-        const res = await chrome.runtime.sendMessage({ action: 'downloadAll' });
+        const res = await chrome.runtime.sendMessage({
+            action: 'downloadAll',
+            ids: targetIds,
+        });
         if (res?.ok) {
             setStatus(`${res.count}枚をフォルダに保存しました`);
         } else {
@@ -295,7 +455,6 @@ btnSaveAll.addEventListener('click', async () => {
         setStatus('一括保存に失敗しました', true);
     } finally {
         isSavingAll = false;
-        btnSaveAll.textContent = 'すべてフォルダに保存';
         updateRightPane();
     }
 });
@@ -307,6 +466,7 @@ btnDelete.addEventListener('click', async () => {
     const currentIdx = screenshots.findIndex((r) => r.id === record.id);
     await deleteScreenshot(record.id);
     screenshots = screenshots.filter((r) => r.id !== record.id);
+    checkedIds.delete(record.id);
 
     if (screenshots.length > 0) {
         const nextIdx = Math.min(currentIdx, screenshots.length - 1);
@@ -315,19 +475,11 @@ btnDelete.addEventListener('click', async () => {
         selectedId = null;
     }
 
+    resetClearAllConfirm();
     renderList();
     await chrome.runtime.sendMessage({ action: 'updateBadge' });
     setStatus('削除しました');
 });
-
-function resetClearAllConfirm() {
-    if (clearAllConfirmTimer) {
-        clearTimeout(clearAllConfirmTimer);
-        clearAllConfirmTimer = null;
-    }
-    btnClearAll.classList.remove('confirming');
-    btnClearAll.textContent = 'すべて削除';
-}
 
 btnClearAll.addEventListener('click', async () => {
     if (screenshots.length === 0) return;
@@ -340,8 +492,28 @@ btnClearAll.addEventListener('click', async () => {
     }
 
     resetClearAllConfirm();
+
+    if (checkedIds.size > 0) {
+        const targetIds = Array.from(checkedIds);
+        await deleteScreenshots(targetIds);
+        screenshots = screenshots.filter((r) => !checkedIds.has(r.id));
+        checkedIds.clear();
+        lastCheckedId = null;
+        if (screenshots.length > 0 && !screenshots.some((r) => r.id === selectedId)) {
+            selectedId = screenshots[0].id;
+        } else if (screenshots.length === 0) {
+            selectedId = null;
+        }
+        renderList();
+        await chrome.runtime.sendMessage({ action: 'updateBadge' });
+        setStatus(`${targetIds.length}枚を削除しました`);
+        return;
+    }
+
     await clearAllScreenshots();
     screenshots = [];
+    checkedIds.clear();
+    lastCheckedId = null;
     selectedId = null;
     renderList();
     await chrome.runtime.sendMessage({ action: 'updateBadge' });

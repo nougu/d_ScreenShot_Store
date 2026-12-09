@@ -9,7 +9,19 @@
   <div class="app">
     <!-- 左ペイン: スクリーンショット一覧（新しい順に縦並び） -->
     <section class="left-pane">
+      <div id="left-header" class="left-header hidden">
+        <label class="select-all-label">
+          <input type="checkbox" id="chk-select-all" class="custom-check">
+          <span>すべて選択</span>
+        </label>
+        <div class="left-header-right">
+          <span id="selection-count" class="selection-count">全 0 枚</span>
+          <button id="btn-clear-selection" class="link-btn hidden">解除</button>
+        </div>
+      </div>
+
       <div id="thumb-list" class="thumb-list" tabindex="0"></div>
+
       <div id="empty-state" class="empty-state hidden">
         <div class="empty-icon">📷</div>
         <div class="empty-title">スクリーンショットはありません</div>

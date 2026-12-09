@@ -37,6 +37,106 @@ html, body {
   flex-direction: column;
 }
 
+.left-header {
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid #27272e;
+  background: #141419;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.select-all-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: #e4e4e7;
+  cursor: pointer;
+}
+
+.left-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.selection-count {
+  font-size: 11.5px;
+  color: #a1a1aa;
+}
+
+.selection-count.is-active {
+  color: #93b4ff;
+  font-weight: 600;
+}
+
+.link-btn {
+  border: 1px solid #32323e;
+  background: #22222a;
+  color: #d4d4d8;
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.link-btn:hover {
+  background: #2c2c37;
+  color: #ffffff;
+}
+
+.custom-check {
+  appearance: none;
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+  flex-shrink: 0;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.custom-check:checked {
+  background: #3b61de;
+  border-color: #4978e8;
+}
+
+.custom-check:checked::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  border: solid #ffffff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.custom-check:indeterminate {
+  background: #3b61de;
+  border-color: #4978e8;
+}
+
+.custom-check:indeterminate::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 5px;
+  width: 8px;
+  height: 2px;
+  background: #ffffff;
+  border-radius: 1px;
+}
+
 .thumb-list {
   flex: 1;
   overflow-y: auto;
@@ -75,6 +175,10 @@ html, body {
   border-color: #3f3f4e;
 }
 
+.thumb-card.checked {
+  background: #192030;
+}
+
 .thumb-card.selected {
   border-color: #4978e8;
   background: #1c2235;
@@ -96,6 +200,33 @@ html, body {
   height: 100%;
   object-fit: contain;
   display: block;
+}
+
+.thumb-check-label {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.thumb-check-label:hover {
+  background: rgba(0, 0, 0, 0.82);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.thumb-card.checked .thumb-check-label {
+  background: rgba(28, 34, 53, 0.9);
+  border-color: #4978e8;
 }
 
 .thumb-zoom-btn {
