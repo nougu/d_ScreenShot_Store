@@ -35,10 +35,7 @@
   },
   "commands": {
     "take-screenshot": {
-      "suggested_key": {
-        "default": "Alt+Shift+S"
-      },
-      "description": "再生中の動画をスクリーンショット"
+      "description": "再生中の動画をスクリーンショット（任意で別キーを設定）"
     }
   },
   "content_scripts": [
@@ -51,7 +48,10 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["assets/icons/icon128.png"],
+      "resources": [
+        "assets/icons/icon128.png",
+        "assets/icons/toast_icon128.png"
+      ],
       "matches": ["<all_urls>"],
       "use_dynamic_url": true
     }

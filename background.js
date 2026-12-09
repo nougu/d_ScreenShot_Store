@@ -376,10 +376,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }
 });
 
-chrome.commands.onCommand.addListener(async (command) => {
+chrome.commands.onCommand.addListener(async (command, tab) => {
     if (command !== 'take-screenshot') return;
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (tab?.id) {
-        chrome.tabs.sendMessage(tab.id, { action: 'triggerScreenshot' }).catch(() => {});
+
+    let targetTab = tab;
+    if (!targetTab?.id) {
+        const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+        targetTab = activeTab;
+    }
+
+    if (targetTab?.id) {
+        chrome.tabs.sendMessage(targetTab.id, { action: 'triggerScreenshot' }).catch(() => {});
     }
 });

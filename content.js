@@ -61,9 +61,9 @@
         }
     }
 
-    function getExtensionIconUrl() {
+    function getExtensionIconUrl(path = 'assets/icons/icon128.png') {
         try {
-            return chrome.runtime.getURL('assets/icons/icon128.png');
+            return chrome.runtime.getURL(path);
         } catch {
             return '';
         }
@@ -233,12 +233,19 @@
         `;
 
         const iconEl = shadow.querySelector('.icon');
-        const iconUrl = getExtensionIconUrl();
-        if (iconUrl) {
+        const toastIconUrl = getExtensionIconUrl('assets/icons/toast_icon128.png');
+        const fallbackIconUrl = getExtensionIconUrl('assets/icons/icon128.png');
+        if (toastIconUrl) {
+            let triedFallback = false;
             iconEl.addEventListener('error', () => {
-                iconEl.style.display = 'none';
+                if (!triedFallback && fallbackIconUrl && iconEl.src !== fallbackIconUrl) {
+                    triedFallback = true;
+                    iconEl.src = fallbackIconUrl;
+                } else {
+                    iconEl.style.display = 'none';
+                }
             });
-            iconEl.src = iconUrl;
+            iconEl.src = toastIconUrl;
         } else {
             iconEl.style.display = 'none';
         }
@@ -379,7 +386,7 @@
         `;
 
         const iconEl = shadow.querySelector('.icon');
-        const iconUrl = getExtensionIconUrl();
+        const iconUrl = getExtensionIconUrl('assets/icons/icon128.png');
         if (iconUrl) {
             iconEl.addEventListener('error', () => {
                 iconEl.style.display = 'none';
